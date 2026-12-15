@@ -1,0 +1,29 @@
+{
+  "name": "hrms",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.21.3",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:start": "node scripts/dev-db.mjs",
+    "db:migrate": "npm run db:migrate -w @hrms/api",
+    "db:generate": "npm run db:generate -w @hrms/api",
+    "db:seed": "npm run db:seed -w @hrms/api"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14",
+    "typescript": "^6.0.2",
+    "embedded-postgres": "18.3.0-beta.17",
+    "pg": "^8.23.1"
+  }
+}
