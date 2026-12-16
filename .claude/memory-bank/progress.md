@@ -113,7 +113,7 @@
 - Vercel Blob: `FileStorage` uses a private Vercel Blob store (@vercel/blob, put/get/del, same `<companyId>/<uuid>` keys) when env `BLOB_READ_WRITE_TOKEN` is set, else local disk. docs/deploy.md + .env.example updated. API tsc + lint green; Blob path not run (no token locally).
 
 ## Deploy (2026-12-16)
-- Neon DB (Vercel integration, eu-central-1) migrated + seeded with demo; API connects as role `loma_app` (owner = neondb_owner). Vercel projects: API `loma-ex2o` (loma-ex2o-sooty.vercel.app, NestJS preset, fra1, Blob store), web `loma-web` (loma-web-two.vercel.app). Install `cd ../.. && npm ci --include=dev` (NODE_ENV=production skips devDeps otherwise). turbo.json build declares env API_URL/NEXT_PUBLIC_* so a remote-cached web build isn't reused with a stale API_URL.
+- Neon DB (Vercel integration, eu-central-1) migrated + seeded with demo; API connects as role `loma_app` (owner = neondb_owner). Vercel projects: API `loma-ex2o` (loma-ex2o-sooty.vercel.app, NestJS preset, fra1, Blob store), web `loma-web` (loma-web-two.vercel.app). Install `cd ../.. && npm ci --include=dev` (NODE_ENV=production skips devDeps otherwise). turbo.json build declares env API_URL/NEXT_PUBLIC_* so a remote-cached web build isn't reused with a stale API_URL. apps/api + apps/web package.json `engines.node: 24.x` (Vercel reads the root-dir package.json; older Node can't require() ESM, which @nestjs/throttler (CJS) does with @nestjs/common).
 
 ## Next
 5. NO Academy module (user decision 2026-12-16: hr-academy is only a feature reference). Agreed order: performance (done), next notifications, HR dashboard, assets, announcements.
