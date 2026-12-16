@@ -1,0 +1,12 @@
+# Conventions (user preferences: follow strictly)
+
+- **No heavy UI libraries**: no lucide, radix, shadcn, sonner, tailwind-merge. Own Tailwind components + inline SVG icons.
+- **All create/edit forms open in a full-height side drawer** on the end side (RTL-aware), not modals or separate pages.
+- React Query caching OK with invalidation after writes + server version check (409 → reload prompt).
+- Bilingual en/ar, RTL: use logical Tailwind props (`ms-`, `me-`, `start-`, `end-`, `rtl:`). Every UI string goes in en.ts and ar.ts.
+- React compiler lint: no setState in effects. Use keyed child forms initialised from props, `useSyncExternalStore`, `useWatch`.
+- Prettier: singleQuote, trailingComma all, printWidth 110.
+- Every new module: permissions in shared/permissions.ts, tables with company_id + RLS + composite FKs + version, audit writes, e2e test for tenant isolation.
+- Verify with typecheck + lint + build (+ `npm run test:e2e` in api) before saying done.
+- User wants low token usage: minimum effort, short answers, no unnecessary verification.
+- Commit only when asked.

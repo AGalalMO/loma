@@ -10,7 +10,7 @@ const schema = z.object({
   DATABASE_URL: z.url(),
   WEB_ORIGINS: z
     .string()
-    .default('http://localhost:3000')
+    .default('http://localhost:3001')
     .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean)),
   COOKIE_SECURE: bool.default(true),
   TRUST_PROXY: bool.default(false),

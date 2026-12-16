@@ -1,26 +1,61 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Colours as tokens, so a company theme or dark mode later only changes these. */
+@theme {
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-line: #e3e6eb;
+  --color-ink: #16191f;
+  --color-ink-2: #4a5260;
+  --color-ink-3: #7b8494;
+  --color-brand: #2f5bea;
+  --color-brand-ink: #ffffff;
+  --color-brand-soft: #eaf0ff;
+  --color-danger: #c62f3b;
+  --color-danger-soft: #fdecee;
+  --color-success: #1d8a55;
+  --color-success-soft: #e7f6ee;
+  --color-warning: #a86400;
+  --color-warning-soft: #fff4e0;
+
+  /* System fonts: nothing to download. Arabic falls back to the OS's Arabic faces. */
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', Tahoma, Arial, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Native <dialog>: the drawer and the confirm dialog. Esc, focus trapping and the top layer
+   come from the browser; these rules only shape and animate it. */
+dialog::backdrop {
+  background: rgb(15 18 25 / 0.45);
+}
+dialog[open] {
+  animation: fade-in 140ms ease-out;
+}
+dialog.drawer[open] {
+  animation: drawer-in 180ms ease-out;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes drawer-in {
+  from {
+    translate: var(--drawer-from, 100%) 0;
+  }
+}
+[dir='rtl'] dialog.drawer {
+  --drawer-from: -100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open] {
+    animation: none;
+  }
 }
