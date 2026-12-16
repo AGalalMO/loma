@@ -10,4 +10,9 @@ async function bootstrap() {
   app.enableShutdownHooks();
   await app.listen(config.PORT);
 }
-await bootstrap();
+// No top-level await: Vercel imports this file and waits for the import to finish before it
+// routes requests to the server that listen() registers.
+bootstrap().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});
