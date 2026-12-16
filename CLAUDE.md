@@ -1,6 +1,6 @@
 # HRMS
 
-Read the memory bank before working; keep it updated when something changes (progress, decisions, conventions).
+Read the memory bank before working. **After every task that changes anything, update the memory bank** (progress.md always; other files when architecture, conventions or setup change). A Stop hook (.claude/hooks/memory-bank-check.sh) enforces this.
 
 @.claude/memory-bank/project.md
 @.claude/memory-bank/architecture.md

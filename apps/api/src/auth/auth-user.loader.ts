@@ -1,8 +1,9 @@
 import { ALL_PERMISSIONS, effectiveModules, effectivePermissions } from '@hrms/shared';
 import { Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { SystemDb, type Tx } from '../database/database.js';
-import { companies, roles, userRoles, users } from '../database/schema/index.js';
+import { companies, employees, roles, userRoles, users } from '../database/schema/index.js';
+import { alias } from 'drizzle-orm/pg-core';
 import type { AuthUser } from './auth-user.js';
 
 /** Builds the request's user from the database: account, company, modules and permissions. */
@@ -36,6 +37,8 @@ export async function loadAuthUser(tx: Tx, userId: string): Promise<AuthUser | n
       company: null,
       companyId: null,
       permissions: [],
+      hasEmployee: false,
+      isManager: false,
     };
   }
 
@@ -46,6 +49,18 @@ export async function loadAuthUser(tx: Tx, userId: string): Promise<AuthUser | n
     .from(userRoles)
     .innerJoin(roles, and(eq(roles.id, userRoles.roleId), eq(roles.companyId, company.id)))
     .where(eq(userRoles.userId, user.id));
+
+  // The user's employee file, and whether anyone still employed reports to it.
+  const report = alias(employees, 'report');
+  const [file] = await tx
+    .select({ id: employees.id, reportId: report.id })
+    .from(employees)
+    .leftJoin(
+      report,
+      and(eq(report.managerId, employees.id), eq(report.companyId, company.id), ne(report.status, 'terminated')),
+    )
+    .where(and(eq(employees.userId, user.id), eq(employees.companyId, company.id)))
+    .limit(1);
 
   const modules = effectiveModules(company.modules);
   return {
@@ -64,5 +79,7 @@ export async function loadAuthUser(tx: Tx, userId: string): Promise<AuthUser | n
       ),
       modules,
     ),
+    hasEmployee: !!file,
+    isManager: !!file?.reportId,
   };
 }

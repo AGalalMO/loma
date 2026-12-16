@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HRMS architecture</title>
+<meta name="claude:search" content="Architecture reference for a multi-tenant HR system: diagrams of the system, a request's path, the Next.js frontend layers, the NestJS backend modules and the PostgreSQL schema. Black and white technical drawings with one mint accent, plus route and table catalogs. Also known as a system design document, ERD and module map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--mute:light-dark(#5b5b5b,#a6a6a6);--line:light-dark(#d9d9d9,#2c2c2c);--mint:#b8f5d0;--mint-ink:light-dark(#0b0b0b,#b8f5d0);--panel:light-dark(#f4f4f4,#161616)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:10px}
+h3{font-size:19px;margin-bottom:8px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:inherit}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:440px}
+.hero .field{background:var(--mint);color:#0b0b0b;padding:48px clamp(20px,4vw,56px);display:flex;flex-direction:column;justify-content:space-between;gap:28px}
+.hero .field p{color:#1f2a24}
+.hero .side{padding:48px clamp(20px,4vw,56px);display:flex;flex-direction:column;justify-content:center;gap:18px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px}
+.figs b{display:block;font:700 44px/1 "Space Grotesk",sans-serif}
+.figs span{font-size:14px;color:#1f2a24}
+.stack-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.stack-list li{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:12px;border-top:1px solid var(--line);padding-top:10px}
+.stack-list b{font-weight:600}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:6px;padding:10px 20px;max-width:1240px;margin:0 auto;white-space:nowrap}
+nav.toc a{text-decoration:none;padding:10px 14px;border-radius:999px;font-size:15px;font-weight:500}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--panel);outline:none}
+@media(max-width:900px){nav.toc{position:static}}
+section{padding:56px 0;border-bottom:1px solid var(--line)}
+section .lead{color:var(--mute);margin-bottom:24px}
+figure{margin:0}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:12px;max-width:80ch}
+.diagram{border:1px solid var(--line);border-radius:14px;padding:clamp(10px,2vw,24px);background:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin-top:24px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h3{font-size:17px}
+.card ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.card li{font-size:14px;display:flex;justify-content:space-between;gap:10px}
+.card li code{font-size:13px}
+.card li span{color:var(--mute);text-align:end}
+.note{background:var(--mint);color:#0b0b0b;border-radius:12px;padding:16px 18px;margin-top:20px}
+.note p{margin:0;color:#0b0b0b}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:20px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+td code{font-size:13px}
+.mod{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--panel);font-size:12px;white-space:nowrap}
+footer{padding:32px 0 56px;color:var(--mute);font-size:14px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="hero">
+  <div class="field">
+    <div>
+      <h1>HRMS architecture</h1>
+      <p style="margin-top:14px">One Next.js app and one NestJS API on one PostgreSQL database. Every company is a tenant, and the database itself hides one company's rows from another.</p>
+    </div>
+    <div class="figs">
+      <div><b>40</b><span>tables, all under row-level security</span></div>
+      <div><b>36</b><span>web pages in English and Arabic</span></div>
+      <div><b>7</b><span>API feature modules plus a shared common module</span></div>
+      <div><b>9</b><span>product modules a company can subscribe to</span></div>
+    </div>
+  </div>
+  <div class="side">
+    <h3>The stack</h3>
+    <ul class="stack-list">
+      <li><b>Workspace</b><span>npm workspaces + Turborepo, Node 24</span></li>
+      <li><b>Shared</b><span><code>@hrms/shared</code>: Zod schemas, DTO types, modules and permissions used by both apps</span></li>
+      <li><b>Frontend</b><span>Next.js 16.5 App Router, TanStack Query 5, react-hook-form, Tailwind v4, own UI kit, inline SVG icons</span></li>
+      <li><b>Backend</b><span>NestJS 12 (ESM), session auth, policy-based authorization, Standard Schema validation, Vitest</span></li>
+      <li><b>Database</b><span>PostgreSQL with Drizzle 0.45, RLS per company, composite foreign keys, optimistic locking</span></li>
+      <li><b>Files</b><span>Local disk under <code>.storage/</code> behind a <code>FileStorage</code> service (S3 later)</span></li>
+    </ul>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="scroll">
+  <a href="#system">System</a><a href="#request">A request</a><a href="#frontend">Frontend</a><a href="#routes">Pages</a><a href="#backend">Backend</a><a href="#database">Database</a><a href="#tables">Tables</a>
+</div></nav>
+
+<main>
+
+<section id="system"><div class="wrap">
+  <h2>The browser only ever talks to the web origin</h2>
+  <p class="lead">Next.js serves the pages and forwards every <code>/api/*</code> call to the API, so the session cookie and CSRF check stay on one origin. The API opens each database transaction with the caller's company, and Postgres filters every row by it.</p>
+  <div class="diagram"><figure>
+    <svg viewBox="0 0 1120 380" role="img" aria-label="Browser to Next.js on port 3001, which rewrites /api calls to the NestJS API on port 4000; the API passes each request through CSRF, session, policy and validation layers, then runs SQL in a transaction scoped to the company on PostgreSQL, and reads and writes files on local storage.">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="10" y="140" width="140" height="90" rx="10"/>
+        <rect x="210" y="30" width="260" height="320" rx="12"/>
+        <rect x="230" y="84" width="220" height="54" rx="8"/>
+        <rect x="230" y="152" width="220" height="54" rx="8"/>
+        <rect x="230" y="220" width="220" height="54" rx="8"/>
+        <rect x="520" y="30" width="320" height="320" rx="12"/>
+        <rect x="540" y="76" width="280" height="34" rx="6"/>
+        <rect x="540" y="118" width="280" height="34" rx="6"/>
+        <rect x="540" y="160" width="280" height="34" rx="6"/>
+        <rect x="540" y="202" width="280" height="34" rx="6"/>
+        <rect x="540" y="244" width="280" height="34" rx="6"/>
+        <rect x="890" y="30" width="220" height="190" rx="12"/>
+        <rect x="890" y="250" width="220" height="100" rx="12"/>
+      </g>
+      <rect x="540" y="286" width="280" height="44" rx="6" fill="#b8f5d0" stroke="currentColor" stroke-width="1.5"/>
+      <g fill="currentColor" font-family="Inter, sans-serif" font-size="13" text-anchor="middle">
+        <text x="80" y="180" font-weight="600" font-size="15">Browser</text>
+        <text x="80" y="202">en / ar · RTL</text>
+        <text x="340" y="60" font-weight="700" font-size="15">Next.js web · :3001</text>
+        <text x="340" y="106" font-weight="600">proxy.ts</text><text x="340" y="126">locale · login redirect</text>
+        <text x="340" y="174" font-weight="600">App Router pages</text><text x="340" y="194">app/[lang]/(app)/…</text>
+        <text x="340" y="242" font-weight="600">React Query cache</text><text x="340" y="262">invalidated after writes</text>
+        <text x="340" y="312">rewrites /api/* to the API</text>
+        <text x="680" y="60" font-weight="700" font-size="15">NestJS API · :4000</text>
+        <text x="680" y="98">CSRF origin check · security headers</text>
+        <text x="680" y="140">session cookie → sessions table</text>
+        <text x="680" y="182">@Can policy: permission + module</text>
+        <text x="680" y="224">Zod validation pipe</text>
+        <text x="680" y="266">controller → service</text>
+        <text x="680" y="304" fill="#0b0b0b" font-weight="600">TenantDb.run</text>
+        <text x="680" y="321" fill="#0b0b0b">set app.company_id per transaction</text>
+        <text x="1000" y="60" font-weight="700" font-size="15">PostgreSQL</text>
+        <text x="1000" y="92">40 tables</text>
+        <text x="1000" y="116">RLS: company_id =</text>
+        <text x="1000" y="136">app.company_id</text>
+        <text x="1000" y="164">app role hrms_app</text>
+        <text x="1000" y="184">owns nothing</text>
+        <text x="1000" y="280" font-weight="700" font-size="15">File storage</text>
+        <text x="1000" y="304">.storage/&lt;company&gt;/…</text>
+        <text x="1000" y="326">docs · CVs · receipts</text>
+        <text x="180" y="176" font-size="12">HTTPS</text>
+        <text x="495" y="176" font-size="12">/api/*</text>
+        <text x="866" y="200" font-size="12">SQL</text>
+        <text x="866" y="250" font-size="12">files</text>
+      </g>
+      <g stroke="currentColor" stroke-width="1.5" fill="none">
+        <line x1="150" y1="185" x2="208" y2="185" marker-end="url(#a1)"/>
+        <line x1="470" y1="185" x2="518" y2="185" marker-end="url(#a1)"/>
+        <line x1="840" y1="300" x2="888" y2="160" marker-end="url(#a1)"/>
+        <line x1="840" y1="262" x2="888" y2="290" marker-end="url(#a1)"/>
+        <line x1="680" y1="110" x2="680" y2="118"/><line x1="680" y1="152" x2="680" y2="160"/><line x1="680" y1="194" x2="680" y2="202"/><line x1="680" y1="236" x2="680" y2="244"/><line x1="680" y1="278" x2="680" y2="286"/>
+      </g>
+    </svg>
+    <figcaption>The mint layer is the tenant boundary: every query runs inside a transaction that set <code>app.company_id</code>, so a forgotten <code>WHERE</code> still can't leak another company's rows. Only sign-in, the session loader, the platform back office and the seed use <code>SystemDb</code>, which bypasses it.</figcaption>
+  </figure></div>
+</div></section>
+
+<section id="request"><div class="wrap">
+  <h2>One request, end to end</h2>
+  <p class="lead">A manager approves a leave request. The same path serves every write in the system: checks before the controller, one transaction with an audit row, a version check against lost updates, then the client refetches.</p>
+  <div class="diagram"><figure>
+    <svg viewBox="0 0 1120 560" role="img" aria-label="Sequence: the browser posts a decision; Next rewrites it to the API; guards load the session and check CSRF, policy and body; the leave service opens a transaction with the company id, updates the row only if its version matches, inserts an audit log and commits; the browser gets the result or a 409 conflict and refetches.">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="20" y="16" width="180" height="40" rx="8"/><rect x="240" y="16" width="180" height="40" rx="8"/><rect x="460" y="16" width="180" height="40" rx="8"/><rect x="680" y="16" width="180" height="40" rx="8"/><rect x="900" y="16" width="180" height="40" rx="8"/>
+      </g>
+      <g stroke="currentColor" stroke-width="1" stroke-dasharray="4 5" opacity=".55">
+        <line x1="110" y1="56" x2="110" y2="545"/><line x1="330" y1="56" x2="330" y2="545"/><line x1="550" y1="56" x2="550" y2="545"/><line x1="770" y1="56" x2="770" y2="545"/><line x1="990" y1="56" x2="990" y2="545"/>
+      </g>
+      <g fill="currentColor" font-family="Inter, sans-serif" font-size="14" font-weight="600" text-anchor="middle">
+        <text x="110" y="41">Browser</text><text x="330" y="41">Next.js</text><text x="550" y="41">Nest guards</text><text x="770" y="41">LeaveService</text><text x="990" y="41">PostgreSQL</text>
+      </g>
+      <rect x="470" y="252" width="160" height="34" rx="6" style="fill:var(--panel)" stroke="currentColor"/>
+      <rect x="20" y="502" width="180" height="34" rx="6" style="fill:var(--panel)" stroke="currentColor"/>
+      <rect x="690" y="336" width="380" height="122" rx="8" fill="#b8f5d0" fill-opacity=".35" stroke="none"/>
+      <g stroke="currentColor" stroke-width="1.5" fill="none">
+        <line x1="110" y1="100" x2="328" y2="100" marker-end="url(#a2)"/>
+        <line x1="330" y1="142" x2="548" y2="142" marker-end="url(#a2)"/>
+        <line x1="550" y1="184" x2="988" y2="184" marker-end="url(#a2)"/>
+        <line x1="990" y1="226" x2="552" y2="226" marker-end="url(#a2)" stroke-dasharray="6 4"/>
+        <line x1="550" y1="310" x2="768" y2="310" marker-end="url(#a2)"/>
+        <line x1="770" y1="356" x2="988" y2="356" marker-end="url(#a2)"/>
+        <line x1="770" y1="398" x2="988" y2="398" marker-end="url(#a2)"/>
+        <line x1="770" y1="440" x2="988" y2="440" marker-end="url(#a2)"/>
+        <line x1="770" y1="482" x2="112" y2="482" marker-end="url(#a2)" stroke-dasharray="6 4"/>
+      </g>
+      <g fill="currentColor" font-family="Inter, sans-serif" font-size="12.5" text-anchor="middle">
+        <text x="220" y="92">POST …/requests/:id/decision</text>
+        <text x="440" y="134">rewrite to :4000, same cookie</text>
+        <text x="770" y="176">load session, roles, company modules</text>
+        <text x="770" y="218">user · permissions · modules</text>
+        <text x="550" y="274">CSRF · @Can · Zod</text>
+        <text x="660" y="302">decide(user, id, body)</text>
+        <text x="880" y="348">BEGIN · set app.company_id</text>
+        <text x="880" y="390">UPDATE … WHERE version = n</text>
+        <text x="880" y="432">INSERT audit_logs · COMMIT</text>
+        <text x="440" y="474">200 + DTO, or 409 version_conflict</text>
+        <text x="110" y="524">invalidate ['leave'] → refetch</text>
+      </g>
+    </svg>
+    <figcaption>Every editable row carries a <code>version</code>. If someone saved in between, the <code>UPDATE</code> matches nothing and the API answers 409; the drawer shows "reload and try again" instead of overwriting their change.</figcaption>
+  </figure></div>
+</div></section>
+
+<section id="frontend"><div class="wrap">
+  <h2>Frontend: thin routes, feature folders, one API client</h2>
+  <p class="lead">A route file renders one feature page. The page owns its table, filters and side drawers; its data comes from hooks in the same folder, which all go through <code>lib/api.ts</code>.</p>
+  <div class="diagram"><figure>
+    <svg viewBox="0 0 1120 330" role="img" aria-label="Four layers top to bottom: routes render feature pages, feature pages call data hooks, data hooks fetch through the API client. Shared UI components, i18n, session and the app shell are used by the feature pages.">
+      <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="20" y="16" width="700" height="54" rx="10"/>
+        <rect x="20" y="92" width="700" height="54" rx="10"/>
+        <rect x="20" y="168" width="700" height="54" rx="10"/>
+        <rect x="780" y="16" width="320" height="290" rx="12"/>
+        <line x1="370" y1="70" x2="370" y2="90" marker-end="url(#a3)"/>
+        <line x1="370" y1="146" x2="370" y2="166" marker-end="url(#a3)"/>
+        <line x1="370" y1="222" x2="370" y2="242" marker-end="url(#a3)"/>
+        <line x1="778" y1="119" x2="722" y2="119" marker-end="url(#a3)"/>
+      </g>
+      <rect x="20" y="244" width="700" height="62" rx="10" fill="#b8f5d0" stroke="currentColor" stroke-width="1.5"/>
+      <g fill="currentColor" font-family="Inter, sans-serif" font-size="13">
+        <text x="40" y="48" font-weight="700" font-size="15">Routes</text><text x="200" y="48">app/[lang]/(app)/&lt;module&gt;/page.tsx · metadata + one page component</text>
+        <text x="40" y="124" font-weight="700" font-size="15">Feature pages</text><text x="200" y="124">features/&lt;module&gt;/*Page.tsx · tables, filters, side drawers for every form</text>
+        <text x="40" y="200" font-weight="700" font-size="15">Data hooks</text><text x="200" y="200">features/&lt;module&gt;/api.ts · useQuery / useMutation, invalidate the module key</text>
+        <text x="40" y="272" font-weight="700" font-size="15" fill="#0b0b0b">API client</text><text x="200" y="272" fill="#0b0b0b">lib/api.ts · fetch /api, JSON or FormData, ApiError</text>
+        <text x="200" y="292" fill="#0b0b0b">401 → login · 409 version_conflict → reload prompt</text>
+        <text x="800" y="48" font-weight="700" font-size="15">Shared by every page</text>
+        <text x="800" y="84" font-weight="600">components/ui</text><text x="800" y="104">Button · Field · Drawer · Table</text><text x="800" y="122">Toast · ConfirmDialog · Badge</text>
+        <text x="800" y="156" font-weight="600">lib/i18n</text><text x="800" y="176">en.ts · ar.ts · t() · RTL dir</text>
+        <text x="800" y="210" font-weight="600">lib/session</text><text x="800" y="230">useMe() · can(permission)</text>
+        <text x="800" y="264" font-weight="600">components/shell</text><text x="800" y="284">AppShell · nav.ts (gated menu)</text>
+        <text x="380" y="84" font-size="12">renders</text><text x="380" y="160" font-size="12">calls</text><text x="380" y="236" font-size="12">fetch</text><text x="732" y="112" font-size="12">uses</text>
+      </g>
+    </svg>
+    <figcaption>The menu in <code>nav.ts</code> shows an item only when the user has one of its permissions and the company has its module, the same rule the API enforces. Forms never open as separate pages: they are full-height drawers on the end side, which flips to the left in Arabic.</figcaption>
+  </figure></div>
+</div></section>
+
+<section id="routes"><div class="wrap">
+  <h2>Pages by menu section</h2>
+  <p class="lead">What each section of the sidebar opens, and the feature folder behind it. A greyed item is hidden unless the user has the permission shown.</p>
+  <div class="grid" id="routeGrid"></div>
+</div></section>
+
+<section id="backend"><div class="wrap">
+  <h2>Backend: one Nest module per product area</h2>
+  <p class="lead">Each module brings its controller, service and policy. The common module gives all of them the tenant-scoped database, audit log and file storage. Mint lines inside a box name what it borrows from another module.</p>
+  <div class="diagram"><figure>
+    <svg viewBox="0 0 1180 470" role="img" aria-label="AppModule imports seven feature modules: Auth, Core, Leave, Attendance, Timesheet, Recruitment and Payroll, each listing its routes. All of them inject the common module, which provides TenantDb, SystemDb, AuditService, FileStorage and the core policies. Timesheet uses attendance helpers, recruitment starts onboarding on hire, payroll reads leave, attendance and requests.">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g id="mods"></g>
+      <rect x="22" y="392" width="1136" height="62" rx="12" fill="#b8f5d0" stroke="currentColor" stroke-width="1.5"/>
+      <g fill="#0b0b0b" font-family="Inter, sans-serif" font-size="13" text-anchor="middle">
+        <text x="590" y="417" font-weight="700" font-size="15">CommonModule (global)</text>
+        <text x="590" y="439">TenantDb · SystemDb · AuditService · FileStorage · CorePolicy · SelfPolicy · PlatformPolicy · rethrowConstraint · updateVersioned</text>
+      </g>
+      <rect x="490" y="14" width="200" height="50" rx="10" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <g fill="currentColor" font-family="Inter, sans-serif" text-anchor="middle">
+        <text x="590" y="35" font-weight="700" font-size="15">AppModule</text>
+        <text x="590" y="54" font-size="11.5">authn · authz · throttler · schema pipe</text>
+      </g>
+    </svg>
+    <figcaption>Every route declares who may call it with <code>@Can(Policy, 'ability')</code>; a module's policy first checks the company subscribes to it, then the permission. Core features (employees, documents, onboarding, requests) need no subscription.</figcaption>
+  </figure></div>
+</div></section>
+
+<section id="database"><div class="wrap">
+  <h2>Database: everything hangs off the employee</h2>
+  <p class="lead">40 tables in eight groups. All of them carry <code>company_id</code> under the same RLS policy, and every link between two tenant rows is a composite foreign key on <code>(id, company_id)</code>, so a row can never point into another company.</p>
+  <div class="diagram"><figure>
+    <svg viewBox="0 0 1180 760" role="img" aria-label="Entity map: the companies table is the tenant root above a row-level-security boundary. Inside, the employees table sits in the centre. Core and auth, organization, leave, people, attendance, recruitment, payroll and timesheet groups each reference employees, labelled with the foreign key column.">
+      <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect x="8" y="92" width="1164" height="660" rx="16" fill="none" stroke="#3fae73" stroke-width="2" stroke-dasharray="8 6"/>
+      <text x="1160" y="114" text-anchor="end" font-family="Inter, sans-serif" font-size="12.5" fill="currentColor">RLS boundary: rows visible only where company_id = app.company_id</text>
+      <rect x="440" y="14" width="300" height="56" rx="10" fill="#b8f5d0" stroke="currentColor" stroke-width="1.5"/>
+      <text x="590" y="38" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="15" fill="#0b0b0b">companies</text>
+      <text x="590" y="58" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#0b0b0b">tenant root · slug · timezone · modules · weekend</text>
+      <line x1="590" y1="70" x2="590" y2="96" stroke="currentColor" stroke-width="1.5" marker-end="url(#a5)"/>
+      <text x="600" y="88" font-family="Inter, sans-serif" font-size="12" fill="currentColor">company_id on every row</text>
+      <g id="erd"></g>
+    </svg>
+    <figcaption>Arrows point from the referencing table to <code>employees</code>, labelled with the column. Deleting an employee cascades to their leave, attendance, documents and checklists; payslips and logged hours block it, because they are records the company must keep.</figcaption>
+  </figure></div>
+  <div class="note"><p>Two database roles: <code>hrms_owner</code> runs migrations and owns the tables; the API connects as <code>hrms_app</code>, which owns nothing, so RLS can't be skipped by accident.</p></div>
+</div></section>
+
+<section id="tables"><div class="wrap">
+  <h2>Every table</h2>
+  <p class="lead">Grouped as in the map above. Unless noted, each table also has <code>id</code>, <code>company_id</code>, <code>created_at</code>, <code>updated_at</code> and <code>version</code>.</p>
+  <table class="stack">
+    <thead><tr><th>Table</th><th>Group</th><th>Holds</th><th>Key links</th></tr></thead>
+    <tbody id="tableRows"></tbody>
+  </table>
+</div></section>
+
+</main>
+
+<footer><div class="wrap">Drawn from the code in <code>apps/api/src/database/schema</code>, <code>apps/api/src/*/</code> and <code>apps/web/src</code> as of 16 December 2026. Modules after Step 0 are written but not yet built or tested.</div></footer>
+
+<script>
+{
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Backend modules
+const mods = [
+  ['AuthModule', ['/auth/sign-in · sign-out', '/me', 'sessions in Postgres', 'login lockout (throttler)'], ''],
+  ['CoreModule', ['/users · /roles', '/company', '/audit-logs', '/platform/companies', '/employees', '/departments · /job-titles', '/employee-documents', '/checklist-templates', '/checklists', '/requests', '/health'], 'payroll reads requests'],
+  ['LeaveModule', ['/leave/types', '/leave/holidays', '/leave/me', '/leave/requests', '…/:id/decision', '…/:id/attachments'], ''],
+  ['AttendanceModule', ['/attendance/me', 'clock-in · clock-out', '/attendance/day', '/attendance/summary', 'PUT /attendance/records', '/attendance/shifts'], 'exports scope helpers'],
+  ['TimesheetModule', ['/timesheet/me', 'PUT me/day', '/timesheet/entries', '/timesheet/report', '/timesheet/projects', 'project-types · activities'], 'uses attendance helpers'],
+  ['RecruitmentModule', ['/recruitment/jobs', 'jobs/:id/applications', '/recruitment/candidates', 'candidates/:id/cv', 'applications/:id/hire', '/recruitment/interviews'], 'hire starts onboarding'],
+  ['PayrollModule', ['/payroll/settings', '/payroll/components', '/payroll/salaries', '/payroll/runs', 'runs/:id/actions', '/payroll/payslips'], 'reads leave, attendance, loans'],
+];
+let svg = '';
+mods.forEach(([name, routes, uses], i) => {
+  const x = 22 + i * 164, cx = x + 76;
+  svg += `<line x1="590" y1="64" x2="${cx}" y2="98" stroke="currentColor" stroke-width="1.2" marker-end="url(#a4)"/>`;
+  svg += `<rect x="${x}" y="100" width="152" height="262" rx="10" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+  svg += `<text x="${cx}" y="124" text-anchor="middle" font-weight="700" font-size="13.5" fill="currentColor" font-family="Inter, sans-serif">${esc(name)}</text>`;
+  routes.forEach((r, j) => {
+    svg += `<text x="${x + 10}" y="${148 + j * 17}" font-size="11.5" fill="currentColor" font-family="Inter, sans-serif">${esc(r)}</text>`;
+  });
+  if (uses) {
+    svg += `<rect x="${x + 6}" y="332" width="140" height="22" rx="5" fill="#b8f5d0"/>`;
+    svg += `<text x="${cx}" y="347" text-anchor="middle" font-size="11" fill="#0b0b0b" font-family="Inter, sans-serif">${esc(uses)}</text>`;
+  }
+  svg += `<line x1="${cx}" y1="362" x2="${cx}" y2="390" stroke="currentColor" stroke-width="1.2" marker-end="url(#a4)"/>`;
+});
+svg += `<text x="606" y="84" font-size="12" fill="currentColor" font-family="Inter, sans-serif">imports</text>`;
+svg += `<text x="104" y="381" font-size="12" fill="currentColor" font-family="Inter, sans-serif">inject</text>`;
+document.getElementById('mods').innerHTML = svg;
+
+// Entity map
+const groups = [
+  ['Core & auth', 20, 140, ['users', 'roles', 'user_roles', 'sessions', 'audit_logs']],
+  ['Organization', 440, 140, ['departments', 'job_titles']],
+  ['Leave', 860, 140, ['leave_types', 'public_holidays', 'leave_requests', 'leave_attachments']],
+  ['People', 20, 330, ['employee_documents', 'checklist_templates', 'employee_checklists', 'checklist_tasks', 'employee_requests', 'expense_lines', 'request_attachments']],
+  ['Attendance', 860, 330, ['work_shifts', 'employee_shifts', 'attendance_records']],
+  ['Recruitment', 20, 540, ['job_openings', 'candidates', 'job_applications', 'interviews', 'interview_panel']],
+  ['Payroll', 440, 540, ['payroll_settings', 'pay_components', 'employee_salaries', 'employee_pay_items', 'payroll_runs', 'payroll_adjustments', 'payslips']],
+  ['Timesheet', 860, 540, ['project_types', 'timesheet_activities', 'projects', 'project_allocations', 'timesheet_entries']],
+];
+let erd = '';
+for (const [title, x, y, tables] of groups) {
+  const h = 38 + tables.length * 22;
+  erd += `<rect x="${x}" y="${y}" width="300" height="${h}" rx="10" style="fill:var(--bg)" stroke="currentColor" stroke-width="1.5"/>`;
+  erd += `<text x="${x + 16}" y="${y + 25}" font-weight="700" font-size="14" fill="currentColor" font-family="Inter, sans-serif">${esc(title)}</text>`;
+  tables.forEach((t, i) => {
+    erd += `<text x="${x + 16}" y="${y + 50 + i * 22}" font-size="12.5" fill="currentColor" font-family="ui-monospace, Menlo, monospace">${esc(t)}</text>`;
+  });
+}
+erd += `<rect x="470" y="330" width="240" height="132" rx="12" fill="#b8f5d0" stroke="currentColor" stroke-width="2"/>`;
+['employees', 'user_id → users', 'department_id · job_title_id', 'manager_id → employees', 'hire / termination date'].forEach((t, i) => {
+  erd += `<text x="590" y="${356 + i * 23}" text-anchor="middle" font-size="${i ? 12.5 : 15}" font-weight="${i ? 400 : 700}" fill="#0b0b0b" font-family="${i ? 'ui-monospace, Menlo, monospace' : 'Inter, sans-serif'}">${esc(t)}</text>`;
+});
+const edges = [
+  [470, 335, 320, 255, 'user_id', 330, 312, 'start'],
+  [590, 228, 590, 328, 'department_id · job_title_id', 600, 290, 'start'],
+  [1010, 266, 712, 335, 'employee_id', 860, 312, 'start'],
+  [320, 400, 468, 400, 'employee_id', 394, 390, 'middle'],
+  [860, 396, 712, 396, 'employee_id', 786, 386, 'middle'],
+  [320, 560, 470, 462, 'hiring manager · panel · hire', 326, 506, 'start'],
+  [590, 540, 590, 464, 'employee_id', 600, 506, 'start'],
+  [860, 560, 712, 462, 'employee_id', 790, 524, 'start'],
+];
+for (const [x1, y1, x2, y2, label, lx, ly, anchor] of edges) {
+  erd += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-width="1.5" marker-end="url(#a5)"/>`;
+  erd += `<text x="${lx}" y="${ly}" text-anchor="${anchor}" font-size="12" fill="currentColor" font-family="Inter, sans-serif">${esc(label)}</text>`;
+}
+document.getElementById('erd').innerHTML = erd;
+
+// Pages by section
+const sections = [
+  ['Personal', 'everyone', [['/', 'Home', 'home'], ['/profile', 'My profile', 'profile'], ['/my-file', 'My file + documents', 'employees'], ['/onboarding/my-tasks', 'My tasks', 'onboarding'], ['/requests', 'My requests', 'requests']]],
+  ['People', 'core.employees.* · core.org · core.onboarding · core.requests', [['/employees', 'Employees', 'employees'], ['/employees/org-chart', 'Org chart', 'employees'], ['/employees/documents', 'Documents', 'documents'], ['/organization', 'Departments · titles', 'organization'], ['/requests/inbox', 'Requests inbox', 'requests'], ['/onboarding', 'Onboarding', 'onboarding'], ['/onboarding/templates', 'Templates', 'onboarding']]],
+  ['Leave', 'module leave', [['/leave', 'My leave', 'leave'], ['/leave/requests', 'Requests', 'leave'], ['/leave/settings', 'Types · holidays', 'leave']]],
+  ['Attendance', 'module attendance', [['/attendance', 'Clock in · my month', 'attendance'], ['/attendance/daily', 'Daily sheet', 'attendance'], ['/attendance/summary', 'Monthly summary', 'attendance'], ['/attendance/shifts', 'Shifts', 'attendance']]],
+  ['Timesheet', 'module timesheet', [['/timesheet', 'My week', 'timesheet'], ['/timesheet/report', 'Hours report', 'timesheet'], ['/timesheet/projects', 'Projects', 'timesheet'], ['/timesheet/settings', 'Types · activities', 'timesheet']]],
+  ['Recruitment', 'module recruitment', [['/recruitment', 'Jobs + pipeline', 'recruitment'], ['/recruitment/candidates', 'Candidates', 'recruitment'], ['/recruitment/interviews', 'My interviews', 'recruitment']]],
+  ['Payroll', 'module payroll', [['/payroll/payslips', 'My payslips', 'payroll'], ['/payroll', 'Payroll runs', 'payroll'], ['/payroll/salaries', 'Salaries', 'payroll'], ['/payroll/settings', 'Settings · components', 'payroll']]],
+  ['Administration', 'core.users · roles · company · audit', [['/users', 'Users', 'users'], ['/roles', 'Roles & permissions', 'roles'], ['/settings/company', 'Company settings', 'company'], ['/audit', 'Audit log', 'audit']]],
+  ['Platform & sign-in', 'platform admin · public', [['/platform/companies', 'Companies', 'platform'], ['/login', 'Sign in', 'auth']]],
+];
+document.getElementById('routeGrid').innerHTML = sections.map(([title, gate, pages]) => `
+  <div class="card"><h3>${esc(title)}</h3><p style="font-size:13px;color:var(--mute);margin-bottom:10px">${esc(gate)}</p>
+  <ul>${pages.map(([path, name, folder]) => `<li><code>${esc(path)}</code><span>${esc(name)} · ${esc(folder)}</span></li>`).join('')}</ul></div>`).join('');
+
+// Table catalog
+const tables = [
+  ['companies', 'Core & auth', 'Tenants: workspace slug, timezone, subscribed modules, weekend days', 'not under RLS; root of every company_id'],
+  ['users', 'Core & auth', 'Sign-in accounts, locale, password hash', 'company_id null for platform admins'],
+  ['roles', 'Core & auth', 'Named permission sets per company', 'permissions text[]'],
+  ['user_roles', 'Core & auth', 'Which users hold which roles', 'users, roles'],
+  ['sessions', 'Core & auth', 'Server-side sessions behind the cookie', 'user_id; no company_id'],
+  ['audit_logs', 'Core & auth', 'Who changed what, with the changes', 'every write records one'],
+  ['departments', 'Organization', 'Departments', 'referenced by employees, jobs'],
+  ['job_titles', 'Organization', 'Job titles', 'referenced by employees, jobs'],
+  ['employees', 'People', 'The employee file: number, names, contract, status, dates', 'users, departments, job_titles, manager → employees'],
+  ['employee_documents', 'People', 'Contracts, IDs, certificates with expiry dates', 'employees · file in storage'],
+  ['checklist_templates', 'People', 'Onboarding / offboarding task lists (tasks in jsonb)', 'one default per kind'],
+  ['employee_checklists', 'People', 'A template started for one employee', 'employees'],
+  ['checklist_tasks', 'People', 'Copied tasks with due date and who ticked them', 'employee_checklists, users'],
+  ['employee_requests', 'People', 'Letters, loans and expense claims with their decision', 'employees, users (decider)'],
+  ['expense_lines', 'People', 'Lines of an expense claim', 'employee_requests'],
+  ['request_attachments', 'People', 'Receipts', 'employee_requests · file in storage'],
+  ['leave_types', 'Leave', 'Annual, sick, unpaid… days per year, paid, needs document', '—'],
+  ['public_holidays', 'Leave', 'Company holidays by date', 'unique per company + date'],
+  ['leave_requests', 'Leave', 'Requests with days charged, status and decision', 'employees, leave_types'],
+  ['leave_attachments', 'Leave', 'Sick notes and other documents', 'leave_requests'],
+  ['work_shifts', 'Attendance', 'Shift start/end, grace minutes, default', '—'],
+  ['employee_shifts', 'Attendance', 'Which shift each employee works', 'employees, work_shifts'],
+  ['attendance_records', 'Attendance', 'One per employee per day: clock in/out, late minutes', 'employees · unique per day'],
+  ['project_types', 'Timesheet', 'Project kinds with a colour', '—'],
+  ['timesheet_activities', 'Timesheet', 'What time is spent on (from the logging portal)', '—'],
+  ['projects', 'Timesheet', 'Code, customer, budget hours, open to all', 'project_types'],
+  ['project_allocations', 'Timesheet', 'Who may log on a project, from when to when', 'projects, employees'],
+  ['timesheet_entries', 'Timesheet', 'Hours per day, project and activity', 'employees, projects, activities'],
+  ['job_openings', 'Recruitment', 'Jobs with openings and status', 'departments, job_titles, hiring manager → employees'],
+  ['candidates', 'Recruitment', 'People who applied, with CV', 'unique email per company'],
+  ['job_applications', 'Recruitment', 'A candidate in one job’s pipeline, offer, hire', 'job_openings, candidates, employees (on hire)'],
+  ['interviews', 'Recruitment', 'Scheduled interviews', 'job_applications'],
+  ['interview_panel', 'Recruitment', 'Interviewers and their scorecards', 'interviews, employees'],
+  ['payroll_settings', 'Payroll', 'Currency, insurance rates, tax brackets, deduction rules', 'one row per company'],
+  ['pay_components', 'Payroll', 'Allowances and deductions', '—'],
+  ['employee_salaries', 'Payroll', 'Basic salary and how it is paid', 'employees (one each)'],
+  ['employee_pay_items', 'Payroll', 'Recurring monthly amounts', 'employees, pay_components'],
+  ['payroll_runs', 'Payroll', 'One per month: draft, approved, paid', 'users (approver)'],
+  ['payroll_adjustments', 'Payroll', 'One-off bonuses and penalties', 'payroll_runs, employees'],
+  ['payslips', 'Payroll', 'Calculated pay with a snapshot of the employee', 'payroll_runs, employees (blocks delete)'],
+];
+document.getElementById('tableRows').innerHTML = tables.map(([name, group, holds, links]) =>
+  `<tr><td><code>${esc(name)}</code></td><td><span class="mod">${esc(group)}</span></td><td>${esc(holds)}</td><td>${esc(links)}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

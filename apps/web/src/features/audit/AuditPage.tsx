@@ -54,7 +54,7 @@ export function AuditPage() {
         log.changes ? (
           <details>
             <summary className="cursor-pointer text-xs text-brand">{t('audit.details')}</summary>
-            <pre className="mt-1 max-w-md overflow-x-auto rounded-lg bg-canvas p-2 text-xs" dir="ltr">
+            <pre className="mt-1 max-w-md overflow-x-auto rounded-lg bg-surface-low p-2 text-xs" dir="ltr">
               {JSON.stringify(log.changes, null, 2)}
             </pre>
           </details>

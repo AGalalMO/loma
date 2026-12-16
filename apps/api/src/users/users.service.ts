@@ -8,7 +8,8 @@ import { escapeLike, rethrowConstraint } from '../common/db-errors.js';
 import { iso, offsetOf, paginated } from '../common/pagination.js';
 import { updateVersioned } from '../common/versioned.js';
 import { TenantDb, type Tx } from '../database/database.js';
-import { roles, userRoles, users } from '../database/schema/index.js';
+import { employees, roles, userRoles, users } from '../database/schema/index.js';
+import { linkUserByEmail } from '../employees/auto-link.js';
 
 const CONSTRAINTS = {
   users_company_email_key: 'A user with this email already exists',
@@ -55,11 +56,12 @@ export class UsersService {
           .values({ companyId, name: input.name, email: input.email, passwordHash })
           .returning({ id: users.id });
         await setRoles(tx, companyId, user!.id, input.roleIds);
+        const employeeId = await linkUserByEmail(tx, user!.id, input.email);
         await this.audit.record(tx, {
           action: 'user.created',
           entityType: 'user',
           entityId: user!.id,
-          changes: { name: input.name, email: input.email, roleIds: input.roleIds },
+          changes: { name: input.name, email: input.email, roleIds: input.roleIds, linkedEmployeeId: employeeId },
         });
         return await findUser(tx, user!.id);
       } catch (error) {
@@ -119,6 +121,18 @@ async function withRoles(tx: Tx, rows: (typeof users.$inferSelect)[]): Promise<U
         .orderBy(asc(roles.name))
     : [];
 
+  const files = ids.length
+    ? await tx
+        .select({
+          userId: employees.userId,
+          id: employees.id,
+          firstName: employees.firstName,
+          lastName: employees.lastName,
+        })
+        .from(employees)
+        .where(inArray(employees.userId, ids))
+    : [];
+
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -127,6 +141,10 @@ async function withRoles(tx: Tx, rows: (typeof users.$inferSelect)[]): Promise<U
     lastSignInAt: iso(row.lastSignInAt),
     createdAt: iso(row.createdAt)!,
     roles: assigned.filter((role) => role.userId === row.id).map(({ id, name }) => ({ id, name })),
+    employee: (() => {
+      const file = files.find((f) => f.userId === row.id);
+      return file ? { id: file.id, name: `${file.firstName} ${file.lastName}` } : null;
+    })(),
     version: row.version,
   }));
 }

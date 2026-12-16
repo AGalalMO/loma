@@ -16,18 +16,76 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-ink-3">{description}</p>}
+        <h1 className="text-headline font-semibold">{title}</h1>
+        {description && <p className="mt-1 text-sm text-ink-2">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
     </div>
   );
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <div className={cn('rounded-xl border border-line bg-surface', className)}>{children}</div>;
+}
+
+/** Initials in a soft brand circle, as in the Stitch tables. */
+export function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full bg-brand-soft text-label font-medium text-brand-on-soft',
+        size === 'sm' ? 'size-7' : 'size-9',
+      )}
+    >
+      {letters}
+    </span>
+  );
+}
+
+/** The white strip above a list: search first, then pill filters. */
+export function FilterBar({ children }: { children: ReactNode }) {
+  return (
+    <Card className="mb-6 flex flex-col items-stretch gap-3 p-4 md:flex-row md:flex-wrap md:items-center">
+      {children}
+    </Card>
+  );
+}
+
+/** A KPI tile: label, a big number in the heading font, an optional note. */
+export function StatCard({
+  label,
+  value,
+  note,
+  tone = 'neutral',
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  note?: ReactNode;
+  tone?: 'neutral' | 'brand' | 'success' | 'warning' | 'danger';
+}) {
+  const tones = {
+    neutral: 'text-ink',
+    brand: 'text-brand',
+    success: 'text-success',
+    warning: 'text-warning',
+    danger: 'text-danger',
+  };
+  return (
+    <Card className="flex flex-col gap-1 p-5">
+      <span className="text-label font-medium text-ink-2">{label}</span>
+      <span className={cn('font-display text-headline font-semibold tabular-nums', tones[tone])}>{value}</span>
+      {note && <span className="text-[13px] text-ink-2">{note}</span>}
+    </Card>
+  );
 }
 
 export function Badge({
@@ -38,16 +96,16 @@ export function Badge({
   children: ReactNode;
 }) {
   const tones = {
-    neutral: 'bg-canvas text-ink-2 border-line',
-    success: 'bg-success-soft text-success border-transparent',
-    danger: 'bg-danger-soft text-danger border-transparent',
-    brand: 'bg-brand-soft text-brand border-transparent',
-    warning: 'bg-warning-soft text-warning border-transparent',
+    neutral: 'bg-surface-2 text-ink-2 border-transparent',
+    success: 'bg-success-soft text-success-on-soft border-transparent',
+    danger: 'bg-danger-soft text-danger-on-soft border-transparent',
+    brand: 'bg-brand-soft text-brand-on-soft border-transparent',
+    warning: 'bg-warning-soft text-warning-on-soft border-transparent',
   };
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+        'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-label font-medium',
         tones[tone],
       )}
     >
@@ -86,13 +144,13 @@ export function Table<T>({
     <Card className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
         <thead>
-          <tr className="border-b border-line bg-canvas/70 text-start">
+          <tr className="border-b border-line bg-surface-low text-start">
             {columns.map((column) => (
               <th
                 key={column.key}
                 scope="col"
                 className={cn(
-                  'px-4 py-3 text-start text-xs font-semibold uppercase tracking-wide text-ink-3',
+                  'px-6 py-3.5 text-start text-label font-medium text-ink-2',
                   column.className,
                 )}
               >
@@ -108,11 +166,11 @@ export function Table<T>({
               onClick={onRowClick ? () => onRowClick(row) : undefined}
               className={cn(
                 'border-b border-line last:border-0',
-                onRowClick && 'cursor-pointer hover:bg-canvas/60',
+                onRowClick && 'cursor-pointer transition-colors duration-100 hover:bg-surface-low',
               )}
             >
               {columns.map((column) => (
-                <td key={column.key} className={cn('px-4 py-3 align-middle', column.className)}>
+                <td key={column.key} className={cn('px-6 py-4 align-middle', column.className)}>
                   {column.cell(row)}
                 </td>
               ))}
@@ -162,7 +220,7 @@ export function Pagination({
   const { t } = useI18n();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
-    <div className="mt-4 flex items-center justify-between gap-4 text-sm text-ink-3">
+    <div className="mt-4 flex items-center justify-between gap-4 text-[13px] text-ink-2">
       <span>{t('common.total', { count: total })}</span>
       {pages > 1 && (
         <div className="flex items-center gap-2">

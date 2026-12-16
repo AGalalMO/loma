@@ -7,6 +7,7 @@ import type { SVGProps } from 'react';
  */
 const paths = {
   menu: 'M4 6h16M4 12h16M4 18h16',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   x: 'M6 6l12 12M18 6L6 18',
   home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   users:
@@ -28,7 +29,21 @@ const paths = {
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   key: 'M14 10a4 4 0 1 0-3.5 3.97L9 15.5V18H6.5v2.5H3.5V17.5l6.03-6.03A4 4 0 0 0 14 10zM15.5 8.5v.01',
   alert: 'M12 9v4M12 17v.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
+  sitemap: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
+  paperclip: 'M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
+  chart: 'M4 20h16M7 16v-5M12 16V8M17 16v-8',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M10 2h4',
+  folder: 'M3 6h6l2 2h10v11H3z',
   layers: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5',
+  wallet: 'M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H3zM3 7l13-4v4M17 13.5h.01',
+  receipt: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
 } as const;
 
 export type IconName = keyof typeof paths;

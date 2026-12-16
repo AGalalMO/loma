@@ -29,13 +29,18 @@ export function I18nProvider({ locale, children }: { locale: Locale; children: R
   const dictionary = dictionaries[locale];
 
   const t = useCallback(
-    (key: MessageKey, values?: Values) => {
+    (key: MessageKey, values?: Values): string => {
       // Sections are one level deep: 'users.title' is section 'users', key 'title'. A key may
       // hold dots itself ('permissions.core.users.view'), so everything after the section is the key.
       const dot = key.indexOf('.');
-      const section = dictionary[key.slice(0, dot) as keyof Dictionary] as Record<string, string>;
-      let text = section?.[key.slice(dot + 1)];
-      if (typeof text !== 'string') return key;
+      // Nested groups ('employees.statuses.active') are walked when the flat key isn't found.
+      const section = dictionary[key.slice(0, dot) as keyof Dictionary] as Record<string, unknown>;
+      const rest = key.slice(dot + 1);
+      const found =
+        section?.[rest] ??
+        rest.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], section);
+      if (typeof found !== 'string') return key;
+      let text = found;
       if (values) text = text.replace(/\{(\w+)\}/g, (match, name: string) => String(values[name] ?? match));
       return text;
     },

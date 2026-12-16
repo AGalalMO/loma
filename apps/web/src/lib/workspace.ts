@@ -1,5 +1,5 @@
 /**
- * The company workspace named by the address: `acme` on acme.hrms.app (or acme.localhost in
+ * The company workspace named by the address: `acme` on acme.loma.app (or acme.localhost in
  * development), or null on the bare domain, where the login form asks for it.
  */
 export function workspaceFromHost(hostname: string): string | null {

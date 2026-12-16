@@ -3,6 +3,7 @@ import {
   boolean,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -21,6 +22,8 @@ export const companies = pgTable('companies', {
   modules: text('modules').array().$type<ModuleKey[]>().notNull().default([]),
   defaultLocale: text('default_locale').$type<Locale>().notNull().default('en'),
   timezone: text('timezone').notNull().default('Africa/Cairo'),
+  /** 0 = Sunday … 6 = Saturday. Friday and Saturday by default. */
+  weekendDays: integer('weekend_days').array().notNull().default([5, 6]),
   ...stamps(),
 });
 

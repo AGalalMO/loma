@@ -3,7 +3,7 @@
 import { MODULE_KEYS } from '@hrms/shared';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { useI18n } from '@/lib/i18n/provider';
-import { useMe } from '@/lib/session';
+import { can, useMe } from '@/lib/session';
 
 export function HomePage() {
   const { t } = useI18n();
@@ -16,7 +16,7 @@ export function HomePage() {
         title={t('home.greeting', { name: me.name.split(' ')[0] ?? me.name })}
         description={me.isPlatformAdmin ? t('home.platformIntro') : t('home.intro')}
       />
-      {me.company && (
+      {me.company && can(me, 'core.company.manage') && (
         <Card className="p-5">
           <h2 className="mb-3 text-sm font-semibold text-ink-2">{t('home.modules')}</h2>
           <div className="flex flex-wrap gap-2">

@@ -52,6 +52,16 @@ export function UsersPage() {
       ),
     },
     {
+      key: 'employee',
+      header: t('employees.title'),
+      cell: (user) =>
+        user.employee ? (
+          <span className="text-sm">{user.employee.name}</span>
+        ) : (
+          <Badge tone="warning">{t('employees.noFileBadge')}</Badge>
+        ),
+    },
+    {
       key: 'status',
       header: t('users.status'),
       cell: (user) => (

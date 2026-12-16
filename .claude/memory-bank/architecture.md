@@ -13,7 +13,7 @@ npm workspaces + Turborepo. Node >= 24.
 - Optimistic locking: `version` column + `updateVersioned` → 409 `version_conflict`.
 - Errors: `rethrowConstraint` maps 23505→409 `duplicate`, 23503→400 `invalid_reference`. Pagination helpers in `common/pagination.ts`.
 - Audit: every write records an audit_logs row.
-- System role `company_admin` always gets ALL_PERMISSIONS (auth-user.loader).
+- System role `company_admin` always gets ALL_PERMISSIONS (auth-user.loader). Loader also sets `hasEmployee` / `isManager` on Me; the web menu uses them for self-service vs team pages.
 - Core controllers: auth/me, users, roles, company, audit-logs, platform/companies, health.
 
 ## Web
@@ -21,5 +21,6 @@ npm workspaces + Turborepo. Node >= 24.
 - `next.config` rewrites `/api/*` → API_URL (same-origin for cookies/CSRF).
 - `(app)` group uses `AppShell` (renders after `/me` loads; sidebar from `components/shell/nav.ts`, gated by permissions).
 - `lib/`: api.ts (`api()`, `ApiError`, 401 listeners), query.tsx, session.ts (`useMe`, `can`, `switchLocale`), i18n (en.ts dictionary, ar.ts typed `Dictionary`, `useI18n().t`).
-- `components/ui/`: Button, Field (TextField, SelectField…), Drawer/DrawerForm, ConfirmDialog, Toast, Data (PageHeader, Card, Badge, Table, Pagination). Icons: `components/icons.tsx` inline SVG.
+- Design (Stitch "HRMS Design System"): tokens in `app/globals.css` @theme (canvas, surface, surface-low, surface-2, line, ink/ink-2/ink-3, brand/brand-2/brand-soft/brand-on-soft, success|warning|danger + -soft/-on-soft); fonts from next/font in root layout. Buttons/filters/badges rounded-full, cards/inputs rounded-xl.
+- `components/ui/`: Button, Field (TextField, SelectField, FilterSelect, SearchInput…), Drawer/DrawerForm, ConfirmDialog, Toast, Data (PageHeader, Card, Badge, Avatar, FilterBar, StatCard, Table, Pagination). Icons: `components/icons.tsx` inline SVG.
 - Features in `src/features/<name>/` (api.ts hooks + Page + Drawer).

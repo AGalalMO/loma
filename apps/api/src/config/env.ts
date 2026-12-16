@@ -14,6 +14,10 @@ const schema = z.object({
     .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean)),
   COOKIE_SECURE: bool.default(true),
   TRUST_PROXY: bool.default(false),
+  /** Where uploaded files are kept on local disk, when no Blob token is set (development). */
+  STORAGE_DIR: z.string().default('.storage'),
+  /** A Vercel Blob store's read-write token: uploads go to that (private) store instead of disk. */
+  BLOB_READ_WRITE_TOKEN: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof schema>;

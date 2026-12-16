@@ -5,12 +5,13 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
+import { Icon } from '../icons';
 import { cn } from './cn';
 
 const control =
-  'block w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-3 ' +
-  'focus:border-brand focus:outline-2 focus:outline-brand/20 disabled:bg-canvas disabled:text-ink-3 ' +
-  'aria-invalid:border-danger aria-invalid:focus:outline-danger/20';
+  'block w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-3 ' +
+  'focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand disabled:bg-surface-low disabled:text-ink-3 ' +
+  'aria-invalid:border-danger aria-invalid:focus:ring-danger';
 
 interface FieldProps {
   label: ReactNode;
@@ -27,7 +28,7 @@ export function Field({ label, hint, error, required, className, children }: Fie
   const noteId = `${id}-note`;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+      <label htmlFor={id} className="text-label font-medium text-ink">
         {label}
         {required && <span className="text-danger ms-0.5">*</span>}
       </label>
@@ -123,7 +124,7 @@ export function Checkbox({
   return (
     <label
       className={cn(
-        'flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-canvas has-disabled:cursor-not-allowed has-disabled:opacity-60',
+        'flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-surface-low has-disabled:cursor-not-allowed has-disabled:opacity-60',
         className,
       )}
     >
@@ -136,6 +137,29 @@ export function Checkbox({
   );
 }
 
+/** A label-less pill select for filter bars; `label` is read by screen readers. */
+export function FilterSelect({
+  label,
+  options,
+  className,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; options: { value: string; label: string }[] }) {
+  return (
+    <select aria-label={label} title={label} className={cn(control, 'h-10 w-auto rounded-full pe-8', className)} {...props}>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function SearchInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input type="search" className={cn(control, 'h-10 w-full sm:w-72', className)} {...props} />;
+  return (
+    <div className={cn('relative w-full md:w-auto md:flex-1', className)}>
+      <Icon name="search" size={18} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-2" />
+      <input type="search" className={cn(control, 'h-10 rounded-full ps-10')} {...props} />
+    </div>
+  );
 }

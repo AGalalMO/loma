@@ -4,13 +4,13 @@
  */
 export const MODULES = {
   core: { available: true, alwaysOn: true },
-  recruitment: { available: false, alwaysOn: false },
+  recruitment: { available: true, alwaysOn: false },
   academy: { available: false, alwaysOn: false },
-  leave: { available: false, alwaysOn: false },
-  attendance: { available: false, alwaysOn: false },
-  timesheet: { available: false, alwaysOn: false },
-  performance: { available: false, alwaysOn: false },
-  payroll: { available: false, alwaysOn: false },
+  leave: { available: true, alwaysOn: false },
+  attendance: { available: true, alwaysOn: false },
+  timesheet: { available: true, alwaysOn: false },
+  performance: { available: true, alwaysOn: false },
+  payroll: { available: true, alwaysOn: false },
   assets: { available: false, alwaysOn: false },
 } as const satisfies Record<string, { available: boolean; alwaysOn: boolean }>;
 

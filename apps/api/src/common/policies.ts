@@ -36,6 +36,33 @@ export class CorePolicy {
   viewAudit(user: AuthUser | null) {
     return hasPermission(user, 'core.audit.view');
   }
+
+  viewEmployees(user: AuthUser | null) {
+    return hasPermission(user, 'core.employees.view') || hasPermission(user, 'core.employees.manage');
+  }
+
+  manageEmployees(user: AuthUser | null) {
+    return hasPermission(user, 'core.employees.manage');
+  }
+
+  /** Departments and job titles are listed to whoever views employees, to filter and fill forms. */
+  viewOrg(user: AuthUser | null) {
+    return this.viewEmployees(user) || hasPermission(user, 'core.org.manage');
+  }
+
+  manageOrg(user: AuthUser | null) {
+    return hasPermission(user, 'core.org.manage');
+  }
+
+  /** Onboarding and offboarding checklists and their templates. */
+  manageOnboarding(user: AuthUser | null) {
+    return hasPermission(user, 'core.onboarding.manage');
+  }
+
+  /** Approving employees' letter, loan and expense requests. */
+  manageRequests(user: AuthUser | null) {
+    return hasPermission(user, 'core.requests.manage');
+  }
 }
 
 /** The product owner's back office: creating and suspending companies. */

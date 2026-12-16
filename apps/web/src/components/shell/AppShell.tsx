@@ -8,6 +8,7 @@ import { onUnauthorized } from '@/lib/api';
 import { useI18n } from '@/lib/i18n/provider';
 import { switchLocale, useMe, useSignOut } from '@/lib/session';
 import { Icon, Spinner } from '../icons';
+import { Logo } from '../Logo';
 import { Button, IconButton, cn } from '../ui';
 import { isActive, navFor } from './nav';
 
@@ -59,7 +60,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
       {menuOpen && (
         <button
           aria-label={t('common.close')}
-          className="fixed inset-0 z-30 bg-ink/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-scrim/30 lg:hidden"
           onClick={() => setMenuOpen(false)}
         />
       )}
@@ -69,17 +70,12 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
           menuOpen ? 'translate-x-0' : '-translate-x-full rtl:translate-x-full',
         )}
       >
-        <div className="flex h-16 items-center gap-2 px-5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-brand-ink">
-            HR
-          </span>
+        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-line px-5">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{me.company?.name ?? t('shell.platform')}</p>
-            {me.company && (
-              <p className="truncate text-xs text-ink-3" dir="ltr">
-                {me.company.slug}
-              </p>
-            )}
+            <Logo height={26} />
+            <p className="mt-1 truncate font-mono text-label leading-tight text-ink-2" dir="ltr">
+              {me.company?.slug ?? t('shell.platform')}
+            </p>
           </div>
         </div>
         <Sidebar me={me} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
@@ -87,7 +83,7 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar me={me} onMenu={() => setMenuOpen(true)} />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );
@@ -95,18 +91,24 @@ function Frame({ me, children }: { me: Me; children: ReactNode }) {
 
 function Sidebar({ me, pathname, onNavigate }: { me: Me; pathname: string; onNavigate: () => void }) {
   const { t } = useI18n();
+  const sections = navFor(me);
+  // Only the most specific match is current: '/leave/requests', not '/leave' as well.
+  const current = sections
+    .flatMap((section) => section.items.map((item) => item.href))
+    .filter((href) => isActive(href, pathname))
+    .sort((a, b) => b.length - a.length)[0];
   return (
-    <nav aria-label={t('shell.menu')} className="flex-1 overflow-y-auto px-3 pb-6">
-      {navFor(me).map((section, index) => (
-        <div key={section.title ?? index} className="mt-4 first:mt-2">
+    <nav aria-label={t('shell.menu')} className="flex-1 overflow-y-auto p-3">
+      {sections.map((section, index) => (
+        <div key={section.title ?? index} className="mt-5 first:mt-0">
           {section.title && (
-            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">
+            <p className="px-3 py-1 text-label font-medium text-ink-2">
               {t(section.title)}
             </p>
           )}
-          <ul className="flex flex-col gap-0.5">
+          <ul className="mt-1 flex flex-col gap-1">
             {section.items.map((item) => {
-              const active = isActive(item.href, pathname);
+              const active = item.href === current;
               return (
                 <li key={item.href}>
                   <Link
@@ -114,13 +116,13 @@ function Sidebar({ me, pathname, onNavigate }: { me: Me; pathname: string; onNav
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-100',
                       active
-                        ? 'bg-brand-soft font-medium text-brand'
-                        : 'text-ink-2 hover:bg-canvas hover:text-ink',
+                        ? 'bg-brand-soft text-brand-on-soft'
+                        : 'text-ink-2 hover:bg-surface-low hover:text-ink',
                     )}
                   >
-                    <Icon name={item.icon} />
+                    <Icon name={item.icon} size={18} />
                     {t(item.label)}
                   </Link>
                 </li>
@@ -139,15 +141,22 @@ function Topbar({ me, onMenu }: { me: Me; onMenu: () => void }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
-      <IconButton icon="menu" label={t('shell.menu')} onClick={onMenu} className="lg:hidden" />
-      <div className="flex-1" />
+    <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6">
+      <IconButton
+        icon="menu"
+        label={t('shell.menu')}
+        onClick={onMenu}
+        className="border border-line text-ink lg:hidden"
+      />
+      <p className="min-w-0 flex-1 truncate font-display text-title font-semibold">
+        {me.company?.name ?? t('shell.platform')}
+      </p>
       <button
         type="button"
         onClick={() => switchLocale(locale === 'ar' ? 'en' : 'ar')}
-        className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-ink-2 hover:bg-canvas hover:text-ink"
+        className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-label font-medium text-ink transition-colors duration-100 hover:bg-surface-low"
       >
-        <Icon name="globe" size={16} />
+        <Icon name="globe" size={18} className="text-ink-2" />
         {t('shell.language')}
       </button>
       <div className="relative">
@@ -156,12 +165,17 @@ function Topbar({ me, onMenu }: { me: Me; onMenu: () => void }) {
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-canvas"
+          className="flex items-center gap-2.5 rounded-full py-1.5 ps-2 pe-3 transition-colors duration-100 hover:bg-surface-low"
         >
-          <span className="flex size-8 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">
-            {me.name.slice(0, 1).toUpperCase()}
+          <span className="flex size-8 items-center justify-center rounded-full bg-brand text-label font-medium text-brand-ink">
+            {initials(me.name)}
           </span>
-          <span className="hidden max-w-40 truncate text-sm font-medium sm:block">{me.name}</span>
+          <span className="hidden max-w-40 flex-col text-start sm:flex">
+            <span className="truncate text-label leading-tight font-medium">{me.name}</span>
+            <span className="truncate text-[13px] leading-tight text-ink-2" dir="ltr">
+              {me.email}
+            </span>
+          </span>
           <Icon name="chevronDown" size={16} className="text-ink-3" />
         </button>
         {open && (
@@ -174,7 +188,7 @@ function Topbar({ me, onMenu }: { me: Me; onMenu: () => void }) {
             />
             <div
               role="menu"
-              className="absolute end-0 z-20 mt-2 w-56 rounded-xl border border-line bg-surface p-1 shadow-lg"
+              className="absolute end-0 z-20 mt-2 w-56 rounded-xl border border-line bg-surface p-1 shadow-xl"
             >
               <div className="border-b border-line px-3 py-2">
                 <p className="truncate text-sm font-medium">{me.name}</p>
@@ -186,7 +200,7 @@ function Topbar({ me, onMenu }: { me: Me; onMenu: () => void }) {
                 role="menuitem"
                 href="/profile"
                 onClick={() => setOpen(false)}
-                className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-canvas"
+                className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-surface-low"
               >
                 <Icon name="user" size={16} /> {t('shell.profile')}
               </Link>
@@ -204,4 +218,14 @@ function Topbar({ me, onMenu }: { me: Me; onMenu: () => void }) {
       </div>
     </header>
   );
+}
+
+/** Up to two initials, as on the Stitch avatars ("Tarek Mansour" → "TM"). */
+export function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 }

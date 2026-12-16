@@ -10,3 +10,6 @@
 - Verify with typecheck + lint + build (+ `npm run test:e2e` in api) before saying done.
 - User wants low token usage: minimum effort, short answers, no unnecessary verification.
 - Commit only when asked.
+- **Workflow (user decision 2026-12-16):** implement modules back-to-back WITHOUT building/running/testing; one testing round later covers all. Don't propose testing between modules.
+- Composite (id, company_id) FKs: never `onDelete('set null')` (it would null company_id too); unlink in code before deleting.
+- Next cacheComponents: no `new Date()`/`Date.now()` during render or prerender (use useState initialiser, effects, or server data). i18n keys must be strings (no numeric keys).

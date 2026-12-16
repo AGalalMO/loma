@@ -13,12 +13,13 @@ export interface UsersQuery {
 
 export const usersKey = ['users'] as const;
 
-export const useUsers = (query: UsersQuery) =>
+export const useUsers = (query: UsersQuery, enabled = true) =>
   useQuery({
     queryKey: [...usersKey, query],
     queryFn: ({ signal }) => api<Paginated<UserDto>>('/users', { query: { ...query }, signal }),
     // Keep the current page on screen while the next one loads.
     placeholderData: keepPreviousData,
+    enabled,
   });
 
 export const fetchUser = (id: string) => api<UserDto>(`/users/${id}`);

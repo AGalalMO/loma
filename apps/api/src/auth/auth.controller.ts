@@ -32,8 +32,8 @@ import { CredentialsService } from './credentials.service.js';
 
 /** The user as the web app sees it: `companyId` is server-side only (the client has `company`). */
 function toMe(user: AuthUser): Me {
-  const { id, name, email, locale, isPlatformAdmin, company, permissions } = user;
-  return { id, name, email, locale, isPlatformAdmin, company, permissions };
+  const { id, name, email, locale, isPlatformAdmin, company, permissions, hasEmployee, isManager } = user;
+  return { id, name, email, locale, isPlatformAdmin, company, permissions, hasEmployee, isManager };
 }
 
 @Controller('auth')

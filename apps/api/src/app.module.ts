@@ -10,6 +10,12 @@ import { CommonModule } from './common/common.module.js';
 import { RequestContextMiddleware } from './common/request-context.js';
 import { env } from './config/env.js';
 import { CoreModule } from './core.module.js';
+import { AttendanceModule } from './attendance/attendance.module.js';
+import { LeaveModule } from './leave/leave.module.js';
+import { TimesheetModule } from './timesheet/timesheet.module.js';
+import { RecruitmentModule } from './recruitment/recruitment.module.js';
+import { PayrollModule } from './payroll/payroll.module.js';
+import { PerformanceModule } from './performance/performance.module.js';
 import { DatabaseModule } from './database/database.module.js';
 
 @Module({
@@ -49,6 +55,12 @@ import { DatabaseModule } from './database/database.module.js';
     CommonModule,
     AuthModule,
     CoreModule,
+    LeaveModule,
+    AttendanceModule,
+    TimesheetModule,
+    RecruitmentModule,
+    PayrollModule,
+    PerformanceModule,
   ],
   providers: [
     { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() },
