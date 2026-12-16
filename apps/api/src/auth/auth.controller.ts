@@ -20,10 +20,10 @@ import {
 import { CurrentSession, CurrentUser, Public, SessionService, SignInService } from '@nestjs/authentication';
 import type { SessionRecord } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
-import { Throttle, minutes } from '@nestjs/throttler';
 import { eq } from 'drizzle-orm';
 import { AuditService } from '../common/audit.service.js';
 import { SelfPolicy } from '../common/policies.js';
+import { RateLimit, minutes } from '../common/rate-limit.js';
 import { SystemDb } from '../database/database.js';
 import { users } from '../database/schema/index.js';
 import type { AuthUser } from './auth-user.js';
@@ -49,9 +49,9 @@ export class AuthController {
   @Public()
   @Post('sign-in')
   @HttpCode(200)
-  @Throttle({
-    default: { limit: 30, ttl: minutes(15) },
-    account: { limit: 5, ttl: minutes(15) },
+  @RateLimit({
+    default: { limit: 30, ttlMs: minutes(15) },
+    account: { limit: 5, ttlMs: minutes(15) },
   })
   async signIn(@Body({ schema: signInSchema }) body: SignInInput): Promise<Me> {
     const userId = await this.credentials.verify(body.workspace, body.email, body.password);
@@ -111,7 +111,7 @@ export class MeController {
   @Post('password')
   @Can(SelfPolicy, 'use')
   @HttpCode(204)
-  @Throttle({ default: { limit: 10, ttl: minutes(15) } })
+  @RateLimit({ default: { limit: 10, ttlMs: minutes(15) } })
   async changePassword(
     @CurrentUser() user: AuthUser,
     @CurrentSession() session: SessionRecord,

@@ -3,10 +3,9 @@ import { APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
-import { ThrottlerGuard, ThrottlerModule, minutes } from '@nestjs/throttler';
-import { accountEmail } from './auth/account-email.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CommonModule } from './common/common.module.js';
+import { RateLimitGuard } from './common/rate-limit.js';
 import { RequestContextMiddleware } from './common/request-context.js';
 import { env } from './config/env.js';
 import { CoreModule } from './core.module.js';
@@ -37,21 +36,6 @@ import { DatabaseModule } from './database/database.module.js';
       }),
     }),
     AuthorizationModule.forRoot(),
-    ThrottlerModule.forRoot({
-      throttlers: [
-        // Per client address, for every route.
-        { name: 'default', limit: 300, ttl: minutes(1) },
-        // Per account named in the body: only sign-in tightens it (see AuthController), so
-        // guessing one account's password from many addresses is still capped.
-        {
-          name: 'account',
-          limit: 1000,
-          ttl: minutes(15),
-          getTracker: (req) => accountEmail(req),
-          skipIf: (context) => !accountEmail(context.switchToHttp().getRequest()),
-        },
-      ],
-    }),
     CommonModule,
     AuthModule,
     CoreModule,
@@ -64,7 +48,8 @@ import { DatabaseModule } from './database/database.module.js';
   ],
   providers: [
     { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Per client address (300/min) and per account named in the body (see common/rate-limit.ts).
+    { provide: APP_GUARD, useClass: RateLimitGuard },
   ],
 })
 export class AppModule implements NestModule {

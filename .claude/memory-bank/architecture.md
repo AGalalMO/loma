@@ -7,7 +7,7 @@ npm workspaces + Turborepo. Node >= 24.
 
 ## API
 - Prefix `/api`. Session cookie `__Host-sid` (`sid` when COOKIE_SECURE=false) via `@nestjs/authentication`; CSRF via `enableCsrfProtection({trustedOrigins: WEB_ORIGINS})`; `useSecurityHeaders()`.
-- Authorization: `@Can(Policy,'ability')`; `@Public()` lifts auth+authz. Throttler: default 300/min, `account` 1000/15min keyed by email (login lockout).
+- Authorization: `@Can(Policy,'ability')`; `@Public()` lifts auth+authz. Rate limit: own `RateLimitGuard` (common/rate-limit.ts, in-memory fixed window per route; `@RateLimit({default|account})`): default 300/min per IP, `account` 1000/15min keyed by workspace/email (login lockout). @nestjs/throttler removed: it is CJS and require()s ESM @nestjs/common, which crashes on Vercel's loader.
 - Validation: global `StandardSchemaValidationPipe` → `@Body({schema})`, `@Query({schema})`, `@Param('id',{schema: idParam})`.
 - Tenancy: Postgres RLS policy `tenantIsolation` on `app.company_id` (`app.bypass_rls` overrides). Use `TenantDb.run` (scoped) / `SystemDb.run` (bypass, platform only). App role `hrms_app` owns nothing; `hrms_owner` runs migrations. Composite FKs (id, company_id) prevent cross-tenant links.
 - Optimistic locking: `version` column + `updateVersioned` → 409 `version_conflict`.
