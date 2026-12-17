@@ -12,7 +12,13 @@ import type {
   JobDto,
   JobInput,
   JobStatus,
+  MessageChannel,
+  MessageKey,
+  MessageTemplateDto,
+  MessageTemplateInput,
+  OfferStatus,
   Paginated,
+  RecruitmentSetupDto,
   ScorecardInput,
   UpdateApplicationInput,
   UpdateCandidateInput,
@@ -35,6 +41,12 @@ export const STAGE_TONE: Record<ApplicationStage, 'neutral' | 'brand' | 'warning
   hired: 'success',
   rejected: 'danger',
   withdrawn: 'neutral',
+};
+
+export const OFFER_TONE: Record<OfferStatus, 'warning' | 'success' | 'danger'> = {
+  sent: 'warning',
+  accepted: 'success',
+  declined: 'danger',
 };
 
 export const JOB_TONE: Record<JobStatus, 'neutral' | 'success' | 'warning'> = {
@@ -103,6 +115,11 @@ export const useSaveCandidate = () =>
       : api<CandidateDto>('/recruitment/candidates', { method: 'POST', body: input }),
   );
 
+export const useMergeCandidate = () =>
+  useRecruitmentMutation(({ id, intoId }: { id: string; intoId: string }) =>
+    api<CandidateDto>(`/recruitment/candidates/${id}/merge`, { method: 'POST', body: { intoId } }),
+  );
+
 export const uploadCv = (candidateId: string, file: File) => {
   const body = new FormData();
   body.append('file', file);
@@ -123,6 +140,44 @@ export const useUpdateApplication = () =>
   useRecruitmentMutation(({ id, input }: { id: string; input: UpdateApplicationInput }) =>
     api<ApplicationDto>(`/recruitment/applications/${id}`, { method: 'PATCH', body: input }),
   );
+
+export const useSendOffer = () =>
+  useRecruitmentMutation(({ id, version }: { id: string; version: number }) =>
+    api<ApplicationDto>(`/recruitment/applications/${id}/offer`, { method: 'POST', body: { version } }),
+  );
+
+export const useRecruitmentSetup = () =>
+  useQuery({
+    queryKey: [...key, 'setup'],
+    queryFn: ({ signal }) => api<RecruitmentSetupDto>('/recruitment/setup', { signal }),
+  });
+
+export const useMessageTemplates = () =>
+  useQuery({
+    queryKey: [...key, 'templates'],
+    queryFn: ({ signal }) => api<MessageTemplateDto[]>('/recruitment/templates', { signal }),
+  });
+
+export const useSaveTemplate = () =>
+  useRecruitmentMutation(({ key: k, channel, input }: { key: MessageKey; channel: MessageChannel; input: MessageTemplateInput }) =>
+    api<MessageTemplateDto>(`/recruitment/templates/${k}/${channel}`, { method: 'PUT', body: input }),
+  );
+
+/** Public links of a company's careers page; `source` tags where applicants came from. */
+export const careersLinks = (slug: string) => {
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  const page = `${origin}/careers/${slug}`;
+  return {
+    page,
+    job: (jobId: string, source?: string) => `${page}/jobs/${jobId}${source ? `?source=${source}` : ''}`,
+    embed: `<iframe src="${page}?embed=1" style="width:100%;min-height:600px;border:0" title="Careers"></iframe>`,
+    feed: `${origin}/api/public/careers/${slug}/feed.xml`,
+  };
+};
+
+/** LinkedIn's share dialog with the job's link; HR posts it on the company page. */
+export const linkedInShareUrl = (jobUrl: string) =>
+  `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(jobUrl)}`;
 
 export const useHire = () =>
   useRecruitmentMutation(({ id, input }: { id: string; input: HireInput }) =>

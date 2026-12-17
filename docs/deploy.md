@@ -59,6 +59,13 @@ Vercel → Add New → Project → import the repo:
 
 **Uploads (Vercel Blob):** files (employee documents, CVs, sick notes, receipts) go to a **private** Vercel Blob store when `BLOB_READ_WRITE_TOKEN` is set; without it they go to local disk (`STORAGE_DIR`), which is lost on Vercel. In the API project: Storage → Create → Blob (access: private) → Connect to project; Vercel adds `BLOB_READ_WRITE_TOKEN` itself. Redeploy afterwards. Files are only served through the API, which checks access. Hobby plan includes a small free quota (fine for testing).
 
+**Candidate email and SMS (optional):** add to the API project `PUBLIC_WEB_URL` (the web URL, for offer links), `RESEND_API_KEY` + `EMAIL_FROM` (resend.com; verify your sending domain there), and `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (twilio.com). Without them, messages are logged on the application as "not sent".
+
+**Company email (Settings → Email settings):** each company picks how its emails go out.
+- *Loma sender* (default): Loma's mailbox with the company name as sender and the company's reply-to. Set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, `SMTP_USER`, `SMTP_PASSWORD` (a Gmail app password; ~500 emails/day) — or use Resend with `MAIL_DOMAIN` (sends as `<workspace>@MAIL_DOMAIN`).
+- *Own domain*: needs `RESEND_API_KEY` (a paid Resend plan for more than one domain). Loma registers the domain with Resend and shows the DNS records to add.
+- *Own mailbox (SMTP)*: needs `EMAIL_SECRET` (random, 32+ chars) to encrypt the mailbox passwords. Never change it later, or companies must re-enter their passwords.
+
 ## 3. Front (web)
 
 Vercel → Add New → Project → the same repo again:

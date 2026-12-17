@@ -7,7 +7,12 @@ import {
   interviewSchema,
   jobQuerySchema,
   jobSchema,
+  mergeCandidateSchema,
+  MESSAGE_CHANNELS,
+  MESSAGE_KEYS,
+  messageTemplateSchema,
   scorecardSchema,
+  sendOfferSchema,
   updateApplicationSchema,
   updateCandidateSchema,
   updateInterviewSchema,
@@ -19,7 +24,13 @@ import {
   type InterviewInput,
   type JobInput,
   type JobQuery,
+  type MergeCandidateInput,
+  type MessageChannel,
+  type MessageKey,
+  type MessageTemplateInput,
+  type RecruitmentSetupDto,
   type ScorecardInput,
+  type SendOfferInput,
   type UpdateApplicationInput,
   type UpdateCandidateInput,
   type UpdateInterviewInput,
@@ -41,14 +52,43 @@ import {
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { z } from 'zod';
 import type { AuthUser } from '../auth/auth-user.js';
 import { MAX_UPLOAD_BYTES, type UploadedFileData } from '../common/file-storage.js';
+import { RecruitmentMessages } from './messages.js';
 import { RecruitmentPolicy } from './recruitment.policy.js';
 import { RecruitmentService } from './recruitment.service.js';
 
 @Controller('recruitment')
 export class RecruitmentController {
-  constructor(private readonly service: RecruitmentService) {}
+  constructor(
+    private readonly service: RecruitmentService,
+    private readonly messages: RecruitmentMessages,
+  ) {}
+
+  // Settings: careers page links, candidate message templates
+
+  @Get('setup')
+  @Can(RecruitmentPolicy, 'manageJobs')
+  async setup(@CurrentUser() user: AuthUser): Promise<RecruitmentSetupDto> {
+    return { slug: user.company!.slug, emailReady: await this.messages.emailReady(user.company!.id), smsReady: this.messages.smsReady };
+  }
+
+  @Get('templates')
+  @Can(RecruitmentPolicy, 'manageJobs')
+  templates() {
+    return this.messages.listTemplates();
+  }
+
+  @Put('templates/:key/:channel')
+  @Can(RecruitmentPolicy, 'manageJobs')
+  saveTemplate(
+    @Param('key', { schema: z.enum(MESSAGE_KEYS) }) key: MessageKey,
+    @Param('channel', { schema: z.enum(MESSAGE_CHANNELS) }) channel: MessageChannel,
+    @Body({ schema: messageTemplateSchema }) body: MessageTemplateInput,
+  ) {
+    return this.messages.saveTemplate(key, channel, body);
+  }
 
   // Jobs
 
@@ -100,6 +140,13 @@ export class RecruitmentController {
     return this.service.updateCandidate(id, body);
   }
 
+  /** Folds this (duplicate) candidate into `intoId`; this one is deleted. */
+  @Post('candidates/:id/merge')
+  @Can(RecruitmentPolicy, 'manageCandidates')
+  mergeCandidate(@Param('id', { schema: idParam }) id: string, @Body({ schema: mergeCandidateSchema }) body: MergeCandidateInput) {
+    return this.service.mergeCandidate(id, body);
+  }
+
   @Put('candidates/:id/cv')
   @Can(RecruitmentPolicy, 'manageCandidates')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
@@ -141,6 +188,13 @@ export class RecruitmentController {
     @Body({ schema: updateApplicationSchema }) body: UpdateApplicationInput,
   ) {
     return this.service.updateApplication(user, id, body);
+  }
+
+  /** Emails/texts the candidate their offer with a link to accept or decline. */
+  @Post('applications/:id/offer')
+  @Can(RecruitmentPolicy, 'manageCandidates')
+  sendOffer(@CurrentUser() user: AuthUser, @Param('id', { schema: idParam }) id: string, @Body({ schema: sendOfferSchema }) body: SendOfferInput) {
+    return this.service.sendOffer(user, id, body);
   }
 
   /** Creates the employee file from the candidate and marks the application hired. */

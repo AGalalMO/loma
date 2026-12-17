@@ -13,3 +13,4 @@
 - **Workflow (user decision 2026-12-16):** implement modules back-to-back WITHOUT building/running/testing; one testing round later covers all. Don't propose testing between modules.
 - Composite (id, company_id) FKs: never `onDelete('set null')` (it would null company_id too); unlink in code before deleting.
 - Next cacheComponents: no `new Date()`/`Date.now()` during render or prerender (use useState initialiser, effects, or server data). i18n keys must be strings (no numeric keys).
+- **Memory bank first (user, 2026-12-17):** at the start of any task read the memory bank and work from it; don't re-explore code it already describes. Record every meaningful action, command and decision of the session in it (progress.md; commands/runbooks in dev.md) so later sessions don't redo work.

@@ -1,5 +1,16 @@
-import type { ApplicationStage, ContractType, InterviewStatus, JobStatus, Recommendation } from '@hrms/shared';
+import type {
+  ApplicationSource,
+  ApplicationStage,
+  ContractType,
+  InterviewStatus,
+  JobStatus,
+  MessageChannel,
+  MessageKey,
+  OfferStatus,
+  Recommendation,
+} from '@hrms/shared';
 import {
+  boolean,
   date,
   foreignKey,
   index,
@@ -35,6 +46,8 @@ export const jobOpenings = pgTable(
     openings: integer('openings').notNull().default(1),
     description: text('description'),
     status: text('status').$type<JobStatus>().notNull().default('open'),
+    /** Shown on the public careers page while open. */
+    published: boolean('published').notNull().default(false),
     ...stamps(),
   },
   (t) => [
@@ -94,9 +107,15 @@ export const jobApplications = pgTable(
     jobId: uuid('job_id').notNull(),
     candidateId: uuid('candidate_id').notNull(),
     stage: text('stage').$type<ApplicationStage>().notNull().default('applied'),
+    source: text('source').$type<ApplicationSource>(),
     rejectReason: text('reject_reason'),
     offerSalary: numeric('offer_salary', { precision: 12, scale: 2, mode: 'number' }),
     offerStartDate: date('offer_start_date'),
+    offerStatus: text('offer_status').$type<OfferStatus>(),
+    /** The secret in the candidate's offer link; unique across companies, as the link names no company. */
+    offerToken: text('offer_token').unique('job_applications_offer_token_key'),
+    offerSentAt: at('offer_sent_at'),
+    offerRespondedAt: at('offer_responded_at'),
     notes: text('notes'),
     /** The employee created on hire. */
     employeeId: uuid('employee_id'),
@@ -176,5 +195,57 @@ export const interviewPanel = pgTable(
     }).onDelete('cascade'),
     index('interview_panel_employee_idx').on(t.employeeId),
     tenantIsolation('interview_panel'),
+  ],
+).enableRLS();
+
+/** A company's own wording of a candidate message; without a row the built-in template is used. */
+export const messageTemplates = pgTable(
+  'message_templates',
+  {
+    id: id(),
+    companyId: companyId(),
+    key: text('key').$type<MessageKey>().notNull(),
+    channel: text('channel').$type<MessageChannel>().notNull(),
+    subject: text('subject'),
+    body: text('body').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    ...stamps(),
+  },
+  (t) => [
+    unique('message_templates_company_key_channel_key').on(t.companyId, t.key, t.channel),
+    tenantIsolation('message_templates'),
+  ],
+).enableRLS();
+
+/** Every email and SMS sent (or not) to a candidate. */
+export const messageLog = pgTable(
+  'message_log',
+  {
+    id: id(),
+    companyId: companyId(),
+    candidateId: uuid('candidate_id').notNull(),
+    applicationId: uuid('application_id'),
+    key: text('key').$type<MessageKey>().notNull(),
+    channel: text('channel').$type<MessageChannel>().notNull(),
+    recipient: text('recipient').notNull(),
+    subject: text('subject'),
+    body: text('body').notNull(),
+    status: text('status').$type<'sent' | 'failed' | 'skipped'>().notNull(),
+    error: text('error'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'message_log_candidate_fk',
+      columns: [t.candidateId, t.companyId],
+      foreignColumns: [candidates.id, candidates.companyId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'message_log_application_fk',
+      columns: [t.applicationId, t.companyId],
+      foreignColumns: [jobApplications.id, jobApplications.companyId],
+    }).onDelete('cascade'),
+    index('message_log_application_idx').on(t.applicationId),
+    tenantIsolation('message_log'),
   ],
 ).enableRLS();

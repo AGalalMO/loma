@@ -14,6 +14,8 @@ npm workspaces + Turborepo. Node >= 24.
 - Errors: `rethrowConstraint` maps 23505→409 `duplicate`, 23503→400 `invalid_reference`. Pagination helpers in `common/pagination.ts`.
 - Audit: every write records an audit_logs row.
 - System role `company_admin` always gets ALL_PERMISSIONS (auth-user.loader). Loader also sets `hasEmployee` / `isManager` on Me; the web menu uses them for self-service vs team pages.
+- Public (no sign-in) routes live under `/api/public/*` (careers pages, job feed, apply, offer links): find the company by slug/token with SystemDb, then read/write with `TenantDb.runFor(companyId)`. Web public pages: `/careers/*`, `/offer/*` (listed in proxy PUBLIC_PATHS).
+- Outgoing messages: `Messenger` (common/messaging.ts) for email (Resend or SMTP/nodemailer) and SMS (Twilio); company emails go through `CompanyMailer.send(companyId, …)` (company/email.ts: per-company platform/domain/smtp settings). Send after the DB commit and log the result, never fail the request.
 - Core controllers: auth/me, users, roles, company, audit-logs, platform/companies, health.
 
 ## Web

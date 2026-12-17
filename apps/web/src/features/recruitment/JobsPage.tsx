@@ -1,11 +1,19 @@
 'use client';
 
-import { CONTRACT_TYPES, JOB_STATUSES, type ApplicationDto, type JobDto, type JobStatus } from '@hrms/shared';
+import {
+  CONTRACT_TYPES,
+  JOB_STATUSES,
+  type ApplicationDto,
+  type ApplicationStage,
+  type JobDto,
+  type JobStatus,
+} from '@hrms/shared';
 import { useState, type FormEvent } from 'react';
 import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Drawer,
   DrawerForm,
   ErrorNote,
@@ -23,7 +31,18 @@ import { can, useMe } from '@/lib/session';
 import { useEmployees } from '../employees/api';
 import { useOrgUnits } from '../organization/api';
 import { ApplicationDrawer } from './ApplicationDrawer';
-import { JOB_TONE, PIPELINE, STAGE_TONE, useJobs, usePipeline, useSaveJob } from './api';
+import {
+  JOB_TONE,
+  OFFER_TONE,
+  PIPELINE,
+  STAGE_TONE,
+  careersLinks,
+  linkedInShareUrl,
+  useJobs,
+  usePipeline,
+  useSaveJob,
+  useUpdateApplication,
+} from './api';
 
 export function JobsPage() {
   const { t } = useI18n();
@@ -71,7 +90,16 @@ export function JobsPage() {
       header: t('recruitment.openings'),
       cell: (j) => `${j.stageCounts.hired ?? 0} / ${j.openings}`,
     },
-    { key: 'status', header: t('recruitment.status'), cell: (j) => <Badge tone={JOB_TONE[j.status]}>{t(`recruitment.jobStatuses.${j.status}`)}</Badge> },
+    {
+      key: 'status',
+      header: t('recruitment.status'),
+      cell: (j) => (
+        <div className="flex flex-wrap gap-1">
+          <Badge tone={JOB_TONE[j.status]}>{t(`recruitment.jobStatuses.${j.status}`)}</Badge>
+          {j.published && j.status === 'open' && <Badge tone="brand">{t('recruitment.onCareersPage')}</Badge>}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -135,9 +163,41 @@ function Pipeline({
   setEditing: (job: JobDto | null | undefined) => void;
 }) {
   const { t } = useI18n();
+  const toast = useToast();
+  const errorText = useErrorText();
+  const { data: me } = useMe();
+  const canMove = can(me, 'recruitment.candidates.manage');
   const apps = usePipeline(job.id);
+  const move = useUpdateApplication();
   const [openId, setOpenId] = useState<string | undefined>();
+  const [dragging, setDragging] = useState<ApplicationDto | null>(null);
+  const [over, setOver] = useState<ApplicationStage | null>(null);
   const closed = (apps.data ?? []).filter((a) => a.stage === 'rejected' || a.stage === 'withdrawn');
+  const links = me?.company && job.published && job.status === 'open' ? careersLinks(me.company.slug) : null;
+
+  // Dropping a card on a column moves it to that stage; hiring still goes through the drawer's form.
+  const drop = async (stage: ApplicationStage) => {
+    const app = dragging;
+    setDragging(null);
+    setOver(null);
+    if (!app || app.stage === stage) return;
+    if (stage === 'hired') {
+      setOpenId(app.id);
+      toast(t('recruitment.hireFromDrawer'));
+      return;
+    }
+    try {
+      await move.mutateAsync({ id: app.id, input: { stage, version: app.version } });
+      toast(t('recruitment.movedTo', { stage: t(`recruitment.stages.${stage}`) }));
+    } catch (caught) {
+      toast(errorText(caught));
+    }
+  };
+
+  const copy = async (text: string) => {
+    await navigator.clipboard.writeText(text);
+    toast(t('employees.copied'));
+  };
 
   return (
     <>
@@ -151,6 +211,21 @@ function Pipeline({
             <Button variant="secondary" onClick={onBack}>
               {t('recruitment.allJobs')}
             </Button>
+            {links && (
+              <>
+                <a
+                  href={linkedInShareUrl(links.job(job.id, 'linkedin'))}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-[#0a66c2] px-4 text-sm font-medium text-white hover:opacity-90"
+                >
+                  {t('recruitment.shareLinkedIn')}
+                </a>
+                <Button variant="secondary" onClick={() => copy(links.job(job.id))}>
+                  {t('recruitment.copyJobLink')}
+                </Button>
+              </>
+            )}
             {onEdit && (
               <Button variant="secondary" icon="pencil" onClick={onEdit}>
                 {t('common.edit')}
@@ -166,14 +241,37 @@ function Pipeline({
           {PIPELINE.map((stage) => {
             const list = (apps.data ?? []).filter((a) => a.stage === stage);
             return (
-              <div key={stage} className="min-w-48 rounded-xl bg-surface-2 p-2">
+              <div
+                key={stage}
+                onDragOver={(e) => {
+                  if (!dragging) return;
+                  e.preventDefault();
+                  setOver(stage);
+                }}
+                onDragLeave={() => setOver((current) => (current === stage ? null : current))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void drop(stage);
+                }}
+                className={`min-w-48 rounded-xl bg-surface-2 p-2 transition-colors ${over === stage && dragging?.stage !== stage ? 'ring-2 ring-brand' : ''}`}
+              >
                 <p className="mb-2 flex items-center justify-between px-1 text-xs font-semibold text-ink-2">
                   {t(`recruitment.stages.${stage}`)}
                   <span className="tabular-nums text-ink-3">{list.length}</span>
                 </p>
                 <div className="flex flex-col gap-2">
                   {list.map((a) => (
-                    <AppCard key={a.id} app={a} onOpen={() => setOpenId(a.id)} />
+                    <AppCard
+                      key={a.id}
+                      app={a}
+                      onOpen={() => setOpenId(a.id)}
+                      draggable={canMove && a.stage !== 'hired'}
+                      onDragStart={() => setDragging(a)}
+                      onDragEnd={() => {
+                        setDragging(null);
+                        setOver(null);
+                      }}
+                    />
                   ))}
                 </div>
               </div>
@@ -204,7 +302,19 @@ function Pipeline({
   );
 }
 
-function AppCard({ app, onOpen }: { app: ApplicationDto; onOpen: () => void }) {
+function AppCard({
+  app,
+  onOpen,
+  draggable,
+  onDragStart,
+  onDragEnd,
+}: {
+  app: ApplicationDto;
+  onOpen: () => void;
+  draggable: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+}) {
   const { t } = useI18n();
   const next = app.interviews.find((i) => i.status === 'scheduled');
   const { formatDateTime } = useI18n();
@@ -212,12 +322,21 @@ function AppCard({ app, onOpen }: { app: ApplicationDto; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="rounded-lg border border-line bg-surface p-2.5 text-start shadow-sm hover:border-brand"
+      draggable={draggable}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      className={`rounded-lg border border-line bg-surface p-2.5 text-start shadow-sm hover:border-brand ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
     >
       <p className="text-sm font-medium">{app.candidate.fullName}</p>
-      <p className="truncate text-xs text-ink-3">{app.candidate.source ?? app.candidate.email}</p>
+      <p className="truncate text-xs text-ink-3">
+        {app.source ? t(`recruitment.sources.${app.source}`) : (app.candidate.source ?? app.candidate.email)}
+      </p>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
         {app.averageRating != null && <span>★ {app.averageRating}</span>}
+        {app.offerStatus && <Badge tone={OFFER_TONE[app.offerStatus]}>{t(`recruitment.offerStatuses.${app.offerStatus}`)}</Badge>}
         {next && <span>{t('recruitment.nextInterview', { at: formatDateTime(next.scheduledAt) })}</span>}
       </div>
     </button>
@@ -243,6 +362,7 @@ function JobForm({ job, onClose }: { job: JobDto | null; onClose: () => void }) 
   const [openings, setOpenings] = useState(String(job?.openings ?? 1));
   const [status, setStatus] = useState<JobStatus>(job?.status ?? 'open');
   const [description, setDescription] = useState(job?.description ?? '');
+  const [published, setPublished] = useState(job?.published ?? false);
 
   const managerOptions = [
     { value: '', label: '—' },
@@ -269,6 +389,7 @@ function JobForm({ job, onClose }: { job: JobDto | null; onClose: () => void }) 
       openings: Math.max(1, Number(openings) || 1),
       status,
       description,
+      published,
     };
     try {
       await save.mutateAsync({ id: job?.id, input: job ? { ...input, version: job.version } : input });
@@ -341,6 +462,12 @@ function JobForm({ job, onClose }: { job: JobDto | null; onClose: () => void }) 
           rows={8}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
+        />
+        <Checkbox
+          label={t('recruitment.publish')}
+          description={t('recruitment.publishHint')}
+          checked={published}
+          onChange={(e) => setPublished(e.target.checked)}
         />
       </div>
     </DrawerForm>

@@ -22,7 +22,7 @@ import { useErrorText } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n/provider';
 import { can, useMe } from '@/lib/session';
 import { ApplicationDrawer } from './ApplicationDrawer';
-import { STAGE_TONE, cvUrl, uploadCv, useApply, useCandidates, useJobs, useSaveCandidate } from './api';
+import { STAGE_TONE, cvUrl, uploadCv, useApply, useCandidates, useJobs, useMergeCandidate, useSaveCandidate } from './api';
 
 const PAGE_SIZE = 20;
 
@@ -243,7 +243,71 @@ function CandidateForm({ candidate, onClose }: { candidate: CandidateDto | null;
           onChange={(e) => setJobId(e.target.value)}
           options={[{ value: '', label: '—' }, ...jobOptions.map((j) => ({ value: j.id, label: j.title }))]}
         />
+        {candidate && <MergeCandidate candidate={candidate} onMerged={onClose} />}
       </div>
     </DrawerForm>
+  );
+}
+
+/** Folds this duplicate into the candidate picked by search; this record then disappears. */
+function MergeCandidate({ candidate, onMerged }: { candidate: CandidateDto; onMerged: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const errorText = useErrorText();
+  const merge = useMergeCandidate();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState(candidate.lastName);
+  const [target, setTarget] = useState<CandidateDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const found = useCandidates({ q: q || undefined, page: 1, pageSize: 8 });
+
+  if (!open) {
+    return (
+      <button type="button" className="self-start text-sm text-brand underline" onClick={() => setOpen(true)}>
+        {t('recruitment.mergeOpen')}
+      </button>
+    );
+  }
+
+  const onMerge = async () => {
+    if (!target) return;
+    setError(null);
+    try {
+      await merge.mutateAsync({ id: candidate.id, intoId: target.id });
+      toast(t('recruitment.merged', { name: target.fullName }));
+      onMerged();
+    } catch (caught) {
+      setError(errorText(caught));
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-line p-3">
+      <p className="text-sm font-medium">{t('recruitment.mergeTitle')}</p>
+      <p className="text-xs text-ink-3">{t('recruitment.mergeHint', { name: candidate.fullName })}</p>
+      <ErrorNote error={error} />
+      <SearchInput placeholder={t('recruitment.searchCandidates')} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="flex flex-col gap-1">
+        {(found.data?.items ?? [])
+          .filter((c) => c.id !== candidate.id)
+          .map((c) => (
+            <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-low">
+              <input type="radio" name="merge-into" checked={target?.id === c.id} onChange={() => setTarget(c)} />
+              <span className="font-medium">{c.fullName}</span>
+              <span dir="ltr" className="truncate text-xs text-ink-3">
+                {c.email}
+              </span>
+            </label>
+          ))}
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={() => setOpen(false)}>
+          {t('common.cancel')}
+        </Button>
+        <Button variant="danger" disabled={!target} loading={merge.isPending} onClick={onMerge}>
+          {t('recruitment.mergeConfirm')}
+        </Button>
+      </div>
+    </section>
   );
 }

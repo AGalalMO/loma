@@ -84,6 +84,69 @@ export const updateCompanySchema = z.object({
 });
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
 
+// Company email: how emails to candidates and staff are sent
+
+/** platform: Loma's sender with the company's name; domain: the company's own domain; smtp: the company's own mailbox. */
+export const EMAIL_MODES = ['platform', 'domain', 'smtp'] as const;
+export type EmailMode = (typeof EMAIL_MODES)[number];
+
+const optionalEmail = z.union([email, z.literal('').transform(() => null)]).nullable().default(null);
+const emailText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
+    .nullable()
+    .default(null);
+
+export const emailSettingsSchema = z
+  .object({
+    mode: z.enum(EMAIL_MODES),
+    /** Shown as the sender, e.g. "Acme Careers". Empty: the company name. */
+    senderName: emailText(80),
+    /** Where candidates' replies go. */
+    replyTo: optionalEmail,
+    /** domain mode: e.g. acme.com, and the part before @ (careers → careers@acme.com). */
+    domain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^([a-z0-9-]+\.)+[a-z]{2,}$/)
+      .or(z.literal('').transform(() => null))
+      .nullable()
+      .default(null),
+    fromLocal: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9._-]{1,40}$/)
+      .default('careers'),
+    smtpHost: emailText(200),
+    smtpPort: z.coerce.number().int().min(1).max(65535).nullable().default(null),
+    /** true: TLS from the start (port 465); false: STARTTLS (587). */
+    smtpSecure: z.boolean().default(false),
+    smtpUser: emailText(200),
+    /** Empty keeps the saved password. */
+    smtpPassword: z.string().max(500).optional(),
+    smtpFrom: optionalEmail,
+    /** null when nothing was saved yet. */
+    version: version.nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.mode === 'domain' && !v.domain) ctx.addIssue({ code: 'custom', path: ['domain'], message: 'required' });
+    if (v.mode === 'smtp') {
+      for (const key of ['smtpHost', 'smtpPort', 'smtpUser', 'smtpFrom'] as const) {
+        if (!v[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'required' });
+      }
+    }
+  });
+export type EmailSettingsInput = z.input<typeof emailSettingsSchema>;
+export type EmailSettingsValues = z.output<typeof emailSettingsSchema>;
+
+export const testEmailSchema = z.object({ to: email });
+export type TestEmailInput = z.infer<typeof testEmailSchema>;
+
 // Platform (by the product owner)
 
 export const createCompanySchema = z.object({
@@ -425,6 +488,8 @@ export const jobSchema = z.object({
   openings: z.number().int().min(1).max(500).default(1),
   description: optionalText(10_000),
   status: z.enum(JOB_STATUSES).default('open'),
+  /** Listed on the company's public careers page (and its feed) while open. */
+  published: z.boolean().default(false),
 });
 export type JobInput = z.infer<typeof jobSchema>;
 
@@ -451,6 +516,10 @@ export type CandidateInput = z.infer<typeof candidateSchema>;
 export const updateCandidateSchema = candidateSchema.omit({ jobIds: true }).partial().extend({ version });
 export type UpdateCandidateInput = z.infer<typeof updateCandidateSchema>;
 
+/** Folds a duplicate candidate into another; the duplicate's applications, messages and CV move over. */
+export const mergeCandidateSchema = z.object({ intoId: z.uuid() });
+export type MergeCandidateInput = z.infer<typeof mergeCandidateSchema>;
+
 export const candidateQuerySchema = listQuerySchema.extend({ jobId: z.uuid().optional() });
 export type CandidateQuery = z.infer<typeof candidateQuerySchema>;
 
@@ -475,6 +544,8 @@ export const hireSchema = z.object({
   managerId: optionalId,
   hireDate: day,
   contractType: z.enum(CONTRACT_TYPES),
+  /** The new employee's work email; a login with that email is linked to the file. */
+  workEmail: z.union([email, z.literal('')]).transform((value) => value || null).nullable().optional(),
   version,
 });
 export type HireInput = z.infer<typeof hireSchema>;
@@ -503,6 +574,58 @@ export const scorecardSchema = z.object({
   concerns: optionalText(3000),
 });
 export type ScorecardInput = z.infer<typeof scorecardSchema>;
+
+/** Where an application came from; `?source=` on the careers link sets it. */
+export const APPLICATION_SOURCES = ['careers', 'linkedin', 'website', 'referral', 'manual', 'other'] as const;
+export type ApplicationSource = (typeof APPLICATION_SOURCES)[number];
+
+export const OFFER_STATUSES = ['sent', 'accepted', 'declined'] as const;
+export type OfferStatus = (typeof OFFER_STATUSES)[number];
+
+/** A candidate applying on the public careers page (multipart text fields, CV as the `cv` file). */
+export const publicApplySchema = z.object({
+  firstName: name,
+  lastName: name,
+  email,
+  phone: optionalText(40),
+  linkedinUrl: optionalText(300),
+  source: z.enum(APPLICATION_SOURCES).catch('careers').default('careers'),
+  /** The candidate agreed to the company keeping their data for recruiting. */
+  consent: z.literal('true'),
+});
+export type PublicApplyInput = z.infer<typeof publicApplySchema>;
+
+export const sendOfferSchema = z.object({ version });
+export type SendOfferInput = z.infer<typeof sendOfferSchema>;
+
+export const offerResponseSchema = z.object({ decision: z.enum(['accept', 'decline']) });
+export type OfferResponseInput = z.infer<typeof offerResponseSchema>;
+
+/** Messages sent to candidates on their own, from a template per company. */
+export const MESSAGE_KEYS = ['application_received', 'interview_invite', 'rejection', 'offer'] as const;
+export type MessageKey = (typeof MESSAGE_KEYS)[number];
+export const MESSAGE_CHANNELS = ['email', 'sms'] as const;
+export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
+/** Words a template may use, replaced when it is sent: `{{candidateName}}`. */
+export const MESSAGE_PLACEHOLDERS = [
+  'candidateName',
+  'jobTitle',
+  'companyName',
+  'interviewTime',
+  'interviewLocation',
+  'offerLink',
+  'offerSalary',
+  'offerStartDate',
+] as const;
+
+export const messageTemplateSchema = z.object({
+  subject: optionalText(200),
+  body: z.string().trim().min(1).max(5000),
+  enabled: z.boolean(),
+  /** Null when the company still uses the built-in template. */
+  version: z.number().int().min(1).nullable(),
+});
+export type MessageTemplateInput = z.infer<typeof messageTemplateSchema>;
 
 // Employee documents
 

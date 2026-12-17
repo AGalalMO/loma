@@ -169,6 +169,13 @@ const COMPANY_NAV: NavSection[] = [
         team: true,
         anyOf: ['recruitment.jobs.manage', 'recruitment.candidates.view', 'recruitment.candidates.manage'],
       },
+      {
+        href: '/recruitment/settings',
+        label: 'nav.recruitmentSettings',
+        icon: 'settings',
+        module: 'recruitment',
+        anyOf: ['recruitment.jobs.manage'],
+      },
     ],
   },
   {
@@ -224,6 +231,7 @@ const COMPANY_NAV: NavSection[] = [
         anyOf: ['core.roles.manage', 'core.users.manage'],
       },
       { href: '/settings/company', label: 'nav.company', icon: 'building', anyOf: ['core.company.manage'] },
+      { href: '/settings/email', label: 'nav.emailSettings', icon: 'inbox', anyOf: ['core.company.manage'] },
       { href: '/audit', label: 'nav.audit', icon: 'scroll', anyOf: ['core.audit.view'] },
     ],
   },

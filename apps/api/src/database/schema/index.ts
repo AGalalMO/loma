@@ -9,3 +9,4 @@ export * from './people.js';
 export * from './payroll.js';
 export * from './requests.js';
 export * from './performance.js';
+export * from './mail.js';

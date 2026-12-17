@@ -19,11 +19,14 @@ import { UsersController } from './users/users.controller.js';
 import { UsersService } from './users/users.service.js';
 
 /** Step 0: what every company has whatever it buys — users, roles, settings, audit — plus the platform back office. */
+import { CompanyEmailController, CompanyMailer } from './company/email.js';
 @Module({
+  exports: [CompanyMailer],
   controllers: [
     UsersController,
     RolesController,
     CompanyController,
+    CompanyEmailController,
     AuditLogsController,
     PlatformController,
     HealthController,
@@ -34,6 +37,6 @@ import { UsersService } from './users/users.service.js';
     OnboardingController,
     RequestsController,
   ],
-  providers: [UsersService, RolesService, CompanyService, AuditLogsService, PlatformService, EmployeesService, OrganizationService, DocumentsService, OnboardingService, RequestsService],
+  providers: [UsersService, RolesService, CompanyService, CompanyMailer, AuditLogsService, PlatformService, EmployeesService, OrganizationService, DocumentsService, OnboardingService, RequestsService],
 })
 export class CoreModule {}

@@ -11,13 +11,17 @@ import type {
   JobDto,
   JobInput,
   JobQuery,
+  MergeCandidateInput,
+  MessageLogDto,
   Paginated,
+  SendOfferInput,
   ScorecardInput,
   UpdateApplicationInput,
   UpdateCandidateInput,
   UpdateInterviewInput,
   UpdateJobInput,
 } from '@hrms/shared';
+import { randomBytes } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { aliasedTable, and, asc, count, desc, eq, exists, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AuthUser } from '../auth/auth-user.js';
@@ -27,6 +31,7 @@ import { escapeLike, rethrowConstraint } from '../common/db-errors.js';
 import { documentType, FileStorage, type UploadedFileData } from '../common/file-storage.js';
 import { iso, offsetOf, paginated } from '../common/pagination.js';
 import { updateVersioned } from '../common/versioned.js';
+import { linkEmployeeByEmail } from '../employees/auto-link.js';
 import { TenantDb, type Tx } from '../database/database.js';
 import {
   candidates,
@@ -37,8 +42,10 @@ import {
   jobApplications,
   jobOpenings,
   jobTitles,
+  messageLog,
 } from '../database/schema/index.js';
 import { defaultTemplate, startChecklist } from '../onboarding/onboarding.js';
+import { RecruitmentMessages } from './messages.js';
 import { canSeeAllRecruitment } from './recruitment.policy.js';
 
 const CONSTRAINTS = {
@@ -66,6 +73,7 @@ export class RecruitmentService {
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly storage: FileStorage,
+    private readonly messages: RecruitmentMessages,
   ) {}
 
   // Jobs
@@ -172,7 +180,7 @@ export class RecruitmentService {
         if (jobIds.length) {
           await tx
             .insert(jobApplications)
-            .values([...new Set(jobIds)].map((jobId) => ({ companyId, jobId, candidateId: row!.id })));
+            .values([...new Set(jobIds)].map((jobId) => ({ companyId, jobId, candidateId: row!.id, source: 'manual' as const })));
         }
         await this.audit.record(tx, { action: 'candidate.created', entityType: 'candidate', entityId: row!.id, changes: input });
         return (await withApplications(tx, [row!]))[0]!;
@@ -194,6 +202,67 @@ export class RecruitmentService {
       await this.audit.record(tx, { action: 'candidate.updated', entityType: 'candidate', entityId: id, changes: input });
       return (await withApplications(tx, [row]))[0]!;
     });
+  }
+
+  /**
+   * Folds a duplicate into another candidate: its applications and messages move over, empty contact
+   * fields and the CV are filled from it, notes are joined, then it is deleted. Refused (409 merge_conflict)
+   * when both applied to the same job, as two pipelines can't become one.
+   */
+  async mergeCandidate(id: string, input: MergeCandidateInput): Promise<CandidateDto> {
+    if (id === input.intoId) throw new ConflictException({ message: 'Choose another candidate', errorCode: 'merge_self' });
+    let dropCv: string | null = null;
+    const merged = await this.db.run(async (tx) => {
+      const [from] = await tx.select().from(candidates).where(eq(candidates.id, id));
+      const [into] = await tx.select().from(candidates).where(eq(candidates.id, input.intoId));
+      if (!from || !into) throw new NotFoundException();
+      const fromApps = await tx
+        .select({ jobId: jobApplications.jobId, title: jobOpenings.title })
+        .from(jobApplications)
+        .innerJoin(jobOpenings, eq(jobOpenings.id, jobApplications.jobId))
+        .where(eq(jobApplications.candidateId, id));
+      const intoJobs = new Set(
+        (await tx.select({ jobId: jobApplications.jobId }).from(jobApplications).where(eq(jobApplications.candidateId, into.id))).map(
+          (a) => a.jobId,
+        ),
+      );
+      const shared = fromApps.filter((a) => intoJobs.has(a.jobId));
+      if (shared.length) {
+        throw new ConflictException({
+          message: `Both applied to: ${shared.map((a) => a.title).join(', ')}. Withdraw one of those applications first.`,
+          errorCode: 'merge_conflict',
+        });
+      }
+      await tx.update(jobApplications).set({ candidateId: into.id, updatedAt: new Date() }).where(eq(jobApplications.candidateId, id));
+      await tx.update(messageLog).set({ candidateId: into.id }).where(eq(messageLog.candidateId, id));
+      const takeCv = !into.cvStorageKey && !!from.cvStorageKey;
+      dropCv = takeCv ? null : from.cvStorageKey;
+      await tx.delete(candidates).where(eq(candidates.id, id));
+      const [row] = await tx
+        .update(candidates)
+        .set({
+          phone: into.phone ?? from.phone,
+          linkedinUrl: into.linkedinUrl ?? from.linkedinUrl,
+          source: into.source ?? from.source,
+          notes: [into.notes, from.notes].filter(Boolean).join('\n\n') || null,
+          ...(takeCv
+            ? { cvFileName: from.cvFileName, cvContentType: from.cvContentType, cvSize: from.cvSize, cvStorageKey: from.cvStorageKey }
+            : {}),
+          updatedAt: new Date(),
+          version: sql`${candidates.version} + 1`,
+        })
+        .where(eq(candidates.id, into.id))
+        .returning();
+      await this.audit.record(tx, {
+        action: 'candidate.merged',
+        entityType: 'candidate',
+        entityId: into.id,
+        changes: { mergedId: id, mergedEmail: from.email },
+      });
+      return (await withApplications(tx, [row!]))[0]!;
+    });
+    if (dropCv) await this.storage.remove(dropCv);
+    return merged;
   }
 
   /** Replaces the candidate's CV. */
@@ -255,7 +324,10 @@ export class RecruitmentService {
   apply(input: ApplicationInput): Promise<ApplicationDto> {
     return this.db.run(async (tx, companyId) => {
       try {
-        const [row] = await tx.insert(jobApplications).values({ ...input, companyId }).returning({ id: jobApplications.id });
+        const [row] = await tx
+          .insert(jobApplications)
+          .values({ ...input, companyId, source: 'manual' })
+          .returning({ id: jobApplications.id });
         await this.audit.record(tx, { action: 'application.created', entityType: 'application', entityId: row!.id, changes: input });
         return findApplication(tx, row!.id, { seeAll: true, employeeId: null });
       } catch (error) {
@@ -285,19 +357,49 @@ export class RecruitmentService {
     });
   }
 
-  updateApplication(user: AuthUser, id: string, input: UpdateApplicationInput): Promise<ApplicationDto> {
+  async updateApplication(user: AuthUser, id: string, input: UpdateApplicationInput): Promise<ApplicationDto> {
     const { version, ...values } = input;
-    return this.db.run(async (tx) => {
+    let rejected = false;
+    const result = await this.db.run(async (tx) => {
       const [current] = await tx.select({ stage: jobApplications.stage }).from(jobApplications).where(eq(jobApplications.id, id));
       if (!current) throw new NotFoundException();
       if (current.stage === 'hired') {
         throw new ConflictException({ message: 'The candidate was already hired', errorCode: 'already_hired' });
       }
       if (values.stage && values.stage !== 'rejected') values.rejectReason = null;
+      rejected = values.stage === 'rejected' && current.stage !== 'rejected';
       await updateVersioned(tx, jobApplications, id, version, values);
       await this.audit.record(tx, { action: 'application.updated', entityType: 'application', entityId: id, changes: input });
       return findApplication(tx, id, await viewerOf(tx, user));
     });
+    if (rejected) {
+      await this.messages.notify(this.db.companyId(), 'rejection', id);
+      return this.getApplication(user, id);
+    }
+    return result;
+  }
+
+  /** Sends the offer to the candidate with a private link to accept or decline it. */
+  async sendOffer(user: AuthUser, id: string, input: SendOfferInput): Promise<ApplicationDto> {
+    await this.db.run(async (tx) => {
+      const [app] = await tx.select().from(jobApplications).where(eq(jobApplications.id, id));
+      if (!app) throw new NotFoundException();
+      if (app.stage !== 'offer') {
+        throw new ConflictException({ message: 'Move the candidate to the offer stage first', errorCode: 'not_offer' });
+      }
+      if (app.offerSalary == null || !app.offerStartDate) {
+        throw new ConflictException({ message: 'Fill in the salary and start date first', errorCode: 'offer_incomplete' });
+      }
+      await updateVersioned(tx, jobApplications, id, input.version, {
+        offerStatus: 'sent',
+        offerToken: app.offerToken ?? randomBytes(24).toString('base64url'),
+        offerSentAt: new Date(),
+        offerRespondedAt: null,
+      });
+      await this.audit.record(tx, { action: 'offer.sent', entityType: 'application', entityId: id });
+    });
+    await this.messages.notify(this.db.companyId(), 'offer', id);
+    return this.getApplication(user, id);
   }
 
   hire(user: AuthUser, id: string, input: HireInput): Promise<ApplicationDto> {
@@ -326,6 +428,8 @@ export class RecruitmentService {
           })
           .returning({ id: employees.id });
         employeeId = row!.id;
+        // A login that already uses the work email is linked to the new file.
+        if (employee.workEmail) await linkEmployeeByEmail(tx, employeeId, employee.workEmail);
       } catch (error) {
         rethrowConstraint(error, CONSTRAINTS);
       }
@@ -365,9 +469,9 @@ export class RecruitmentService {
     });
   }
 
-  scheduleInterview(input: InterviewInput): Promise<InterviewDto> {
+  async scheduleInterview(input: InterviewInput): Promise<InterviewDto> {
     const { interviewerIds, ...values } = input;
-    return this.db.run(async (tx, companyId) => {
+    const interview = await this.db.run(async (tx, companyId): Promise<InterviewDto> => {
       const [app] = await tx.select({ stage: jobApplications.stage }).from(jobApplications).where(eq(jobApplications.id, values.applicationId));
       if (!app) throw new NotFoundException();
       if (ENDED.includes(app.stage)) {
@@ -393,11 +497,25 @@ export class RecruitmentService {
         rethrowConstraint(error, CONSTRAINTS);
       }
     });
+    await this.messages.notify(this.db.companyId(), 'interview_invite', interview.applicationId, interview.id);
+    await this.messages.notifyPanel(this.db.companyId(), interview.id);
+    return interview;
   }
 
-  updateInterview(id: string, input: UpdateInterviewInput): Promise<InterviewDto> {
+  /** A new time or place, or a cancellation, sends the candidate an updated invite. */
+  async updateInterview(id: string, input: UpdateInterviewInput): Promise<InterviewDto> {
     const { version, interviewerIds, scheduledAt, ...values } = input;
-    return this.db.run(async (tx, companyId) => {
+    let changed = false;
+    let panelBefore: (typeof interviewPanel.$inferSelect)[] = [];
+    const interview = await this.db.run(async (tx, companyId): Promise<InterviewDto> => {
+      panelBefore = await tx.select().from(interviewPanel).where(eq(interviewPanel.interviewId, id));
+      const [before] = await tx.select().from(interviews).where(eq(interviews.id, id));
+      if (!before) throw new NotFoundException();
+      changed =
+        (!!scheduledAt && new Date(scheduledAt).getTime() !== before.scheduledAt.getTime()) ||
+        (values.location !== undefined && (values.location ?? null) !== before.location) ||
+        (values.durationMinutes !== undefined && values.durationMinutes !== before.durationMinutes) ||
+        (values.status === 'cancelled' && before.status !== 'cancelled');
       try {
         await updateVersioned(tx, interviews, id, version, {
           ...values,
@@ -420,6 +538,15 @@ export class RecruitmentService {
       await this.audit.record(tx, { action: 'interview.updated', entityType: 'interview', entityId: id, changes: input });
       return (await loadInterviews(tx, eq(interviews.id, id), { seeAll: true, employeeId: null }))[0]!;
     });
+    if (changed && interview.status !== 'completed') {
+      await this.messages.notify(this.db.companyId(), 'interview_invite', interview.applicationId, interview.id);
+      await this.messages.notifyPanel(this.db.companyId(), interview.id);
+    } else if (interview.status === 'scheduled') {
+      // Interviewers newly added to the panel get the invite.
+      const added = interview.panel.map((p) => p.interviewerId).filter((e) => !panelBefore.some((b) => b.employeeId === e));
+      if (added.length) await this.messages.notifyPanel(this.db.companyId(), interview.id, added);
+    }
+    return interview;
   }
 
   submitScorecard(user: AuthUser, interviewId: string, input: ScorecardInput): Promise<InterviewDto> {
@@ -510,6 +637,7 @@ async function withStageCounts(tx: Tx, rows: JobRow[]): Promise<JobDto[]> {
     openings: job.openings,
     description: job.description,
     status: job.status,
+    published: job.published,
     stageCounts: Object.fromEntries(counts.filter((c) => c.jobId === job.id).map((c) => [c.stage, Number(c.total)])),
     createdAt: iso(job.createdAt)!,
     version: job.version,
@@ -589,6 +717,17 @@ async function loadApplications(tx: Tx, where: SQL | undefined, viewer: Viewer):
     new Set(rows.filter((r) => r.job.hiringManagerId === viewer.employeeId).map((r) => r.app.id)),
   );
 
+  const sent = await tx
+    .select()
+    .from(messageLog)
+    .where(
+      inArray(
+        messageLog.applicationId,
+        rows.map((r) => r.app.id),
+      ),
+    )
+    .orderBy(desc(messageLog.createdAt));
+
   return rows.map(({ app, job, candidate }) => {
     const own = allInterviews.filter((i) => i.applicationId === app.id);
     const ratings = own.flatMap((i) => i.panel.map((p) => p.rating)).filter((r): r is number => r != null);
@@ -597,12 +736,31 @@ async function loadApplications(tx: Tx, where: SQL | undefined, viewer: Viewer):
       job: { id: job.id, title: job.title },
       candidate: people.find((p) => p.id === candidate.id)!,
       stage: app.stage,
+      source: app.source,
       rejectReason: app.rejectReason,
       offerSalary: app.offerSalary,
       offerStartDate: app.offerStartDate,
+      offerStatus: app.offerStatus,
+      offerSentAt: iso(app.offerSentAt),
+      offerRespondedAt: iso(app.offerRespondedAt),
       notes: app.notes,
       employeeId: app.employeeId,
       interviews: own,
+      messages: sent
+        .filter((m) => m.applicationId === app.id)
+        .map(
+          (m): MessageLogDto => ({
+            id: m.id,
+            key: m.key,
+            channel: m.channel,
+            recipient: m.recipient,
+            subject: m.subject,
+            body: m.body,
+            status: m.status,
+            error: m.error,
+            createdAt: iso(m.createdAt)!,
+          }),
+        ),
       averageRating: ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null,
       createdAt: iso(app.createdAt)!,
       updatedAt: iso(app.updatedAt)!,

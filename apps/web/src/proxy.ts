@@ -3,7 +3,8 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, LOCALES, isLocale } from './lib/i18n/con
 
 /** The API's session cookie: `__Host-sid` over HTTPS, `sid` when secure cookies are off. */
 const SESSION_COOKIES = ['__Host-sid', 'sid'];
-const PUBLIC_PATHS = ['/login'];
+// The login page, and pages for people outside the company: careers pages and offer links.
+const PUBLIC_PATHS = ['/login', '/careers', '/offer'];
 
 /**
  * Two jobs, before any page renders:

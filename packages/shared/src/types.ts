@@ -1,6 +1,8 @@
 import type { ModuleKey } from './modules.js';
 import type { Permission } from './permissions.js';
 import type {
+  ApplicationSource,
+  EmailMode,
   ApplicationStage,
   ChecklistKind,
   ContractType,
@@ -14,6 +16,9 @@ import type {
   LetterType,
   LeaveStatus,
   Locale,
+  MessageChannel,
+  MessageKey,
+  OfferStatus,
   PayComponentKind,
   PaymentMethod,
   PayrollRunStatus,
@@ -75,6 +80,46 @@ export interface UserDto {
   /** The employee file this login is linked to; null for admins and other non-employee logins. */
   employee: { id: string; name: string } | null;
   version: number;
+}
+
+export interface DnsRecordDto {
+  type: string;
+  name: string;
+  value: string;
+  priority: number | null;
+  status: string | null;
+}
+
+export type DomainStatus = 'not_started' | 'pending' | 'verified' | 'failed';
+
+export interface EmailSettingsDto {
+  mode: EmailMode;
+  senderName: string | null;
+  replyTo: string | null;
+  domain: string | null;
+  fromLocal: string;
+  domainStatus: DomainStatus | null;
+  /** DNS records the company adds at its domain provider. */
+  dnsRecords: DnsRecordDto[];
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpSecure: boolean;
+  smtpUser: string | null;
+  smtpPasswordSet: boolean;
+  smtpFrom: string | null;
+  /** What recipients see as the sender with the saved settings, e.g. `Acme Careers <careers@acme.com>`. */
+  sendsAs: string;
+  /** Whether the server can register domains (Resend key) and keep mailbox passwords (EMAIL_SECRET). */
+  domainAvailable: boolean;
+  smtpAvailable: boolean;
+  /** Whether emails go out at all with these settings (else they're logged as skipped). */
+  ready: boolean;
+  version: number | null;
+}
+
+export interface TestEmailResultDto {
+  status: 'sent' | 'failed' | 'skipped';
+  error: string | null;
 }
 
 export interface CompanyDto {
@@ -336,6 +381,7 @@ export interface JobDto {
   openings: number;
   description: string | null;
   status: JobStatus;
+  published: boolean;
   /** Open applications per stage, plus hired. */
   stageCounts: Partial<Record<ApplicationStage, number>>;
   createdAt: string;
@@ -389,17 +435,84 @@ export interface ApplicationDto {
   job: { id: string; title: string };
   candidate: CandidateDto;
   stage: ApplicationStage;
+  source: ApplicationSource | null;
   rejectReason: string | null;
   offerSalary: number | null;
   offerStartDate: string | null;
+  /** Null until the offer is sent to the candidate. */
+  offerStatus: OfferStatus | null;
+  offerSentAt: string | null;
+  offerRespondedAt: string | null;
   notes: string | null;
   employeeId: string | null;
   interviews: InterviewDto[];
+  /** Emails and SMS sent to the candidate about this application, newest first. */
+  messages: MessageLogDto[];
   /** Average of submitted ratings. */
   averageRating: number | null;
   createdAt: string;
   updatedAt: string;
   version: number;
+}
+
+export interface MessageLogDto {
+  id: string;
+  key: MessageKey;
+  channel: MessageChannel;
+  recipient: string;
+  subject: string | null;
+  /** The text sent (or that would have been sent when skipped). */
+  body: string;
+  /** `skipped`: the channel isn't set up, the template is off, or the candidate has no address. */
+  status: 'sent' | 'failed' | 'skipped';
+  error: string | null;
+  createdAt: string;
+}
+
+export interface MessageTemplateDto {
+  key: MessageKey;
+  channel: MessageChannel;
+  subject: string | null;
+  body: string;
+  enabled: boolean;
+  /** Null: the built-in template, not yet saved by the company. */
+  version: number | null;
+}
+
+/** Recruitment settings: the careers page links and whether email and SMS are set up on the server. */
+export interface RecruitmentSetupDto {
+  slug: string;
+  emailReady: boolean;
+  smsReady: boolean;
+}
+
+// Public careers pages (no sign-in)
+
+export interface PublicJobDto {
+  id: string;
+  title: string;
+  department: string | null;
+  location: string | null;
+  contractType: ContractType;
+  description: string | null;
+  postedAt: string;
+}
+
+export interface PublicCareersDto {
+  company: { name: string; slug: string; locale: Locale };
+  jobs: PublicJobDto[];
+}
+
+export interface PublicOfferDto {
+  companyName: string;
+  candidateName: string;
+  jobTitle: string;
+  salary: number | null;
+  currency: string | null;
+  startDate: string | null;
+  status: OfferStatus;
+  sentAt: string;
+  respondedAt: string | null;
 }
 
 // Employee documents
